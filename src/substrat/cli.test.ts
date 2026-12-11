@@ -214,6 +214,69 @@ describe("runSubstratDesignCheck", () => {
     expect(commands()).toEqual(["surface"]);
   });
 
+  describe("a module that won't load", () => {
+    const CUT =
+      "error: src/model.ts could not be imported — model: 2 problems in the operation declarations — fix them all before re-running:\n" +
+      "  The surface is not stale, it is unreadable: re-emitting cannot fix that. Fix the module so it loads.";
+    const FULL =
+      "model: 2 problems in the operation declarations — fix them all before re-running:\n\n" +
+      "1. model: 'todo/list-tasks' returns a bare array and does not declare `paged`\n" +
+      "  Remedy: declare the ENTRY as `output` and add `paged`.";
+
+    async function installPushModule() {
+      const dist = path.join(
+        appPath,
+        "node_modules",
+        "@substrat-run",
+        "cli",
+        "dist",
+      );
+      await mkdir(dist, { recursive: true });
+      await writeFile(path.join(dist, "push.js"), "");
+    }
+
+    it("adds the full error the CLI cut to its first line", async () => {
+      await installPushModule();
+      mocks.spawnStreaming
+        .mockResolvedValueOnce(result(1, "", CUT))
+        .mockResolvedValueOnce(result(0, FULL));
+      const check = await runSubstratDesignCheck({ appPath });
+      expect(check).toMatchObject({ ok: false, step: "substrat surface" });
+      expect(check.ok === false && check.output).toBe(
+        `${CUT}\n\nThe full error (the CLI shows only its first line):\n\n${FULL}`,
+      );
+      const [, diagnose] = mocks.spawnStreaming.mock.calls;
+      expect(diagnose[0]).toMatchObject({ command: "node", cwd: appPath });
+      expect(diagnose[0].args.slice(0, 2)).toEqual([
+        "--input-type=module",
+        "-e",
+      ]);
+      expect(diagnose[0].args.slice(-1)).toEqual(["src/model.ts"]);
+    });
+
+    it("keeps the CLI's output when the module loads after all", async () => {
+      await installPushModule();
+      mocks.spawnStreaming
+        .mockResolvedValueOnce(result(1, "", CUT))
+        .mockResolvedValueOnce(result(0, ""));
+      await expect(runSubstratDesignCheck({ appPath })).resolves.toEqual({
+        ok: false,
+        step: "substrat surface",
+        output: CUT,
+      });
+    });
+
+    it("doesn't try without the CLI's bundling helper", async () => {
+      mocks.spawnStreaming.mockResolvedValueOnce(result(1, "", CUT));
+      await expect(runSubstratDesignCheck({ appPath })).resolves.toEqual({
+        ok: false,
+        step: "substrat surface",
+        output: CUT,
+      });
+      expect(mocks.spawnStreaming).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("reports unreadable plan JSON as a failure", async () => {
     mocks.spawnStreaming
       .mockResolvedValueOnce(result(0))
