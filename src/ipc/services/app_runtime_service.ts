@@ -80,6 +80,7 @@ import {
   restartCloudSandbox,
 } from "@/ipc/utils/cloud_sandbox_provider";
 import {
+  killProcess,
   processCounter,
   removeAppIfCurrentProcess,
   removeDockerVolumesForApp,
@@ -123,6 +124,7 @@ import {
   assertSubstratNodeVersion,
   ensureSubstratPnpmWorkspace,
   getSubstratDevEnv,
+  isSubstratApiFailure,
   parseSubstratReadyUrl,
 } from "@/substrat/runtime";
 
@@ -1066,6 +1068,7 @@ Details: ${details || "n/a"}
     output,
     invocationRef,
     parseReadyUrl: isSubstrat ? parseSubstratReadyUrl : undefined,
+    isFatalOutput: isSubstrat ? isSubstratApiFailure : undefined,
     onPnpmIgnoredBuildsFailure:
       command.isCustom && !ignoredBuildsSelfHealAttempted
         ? async (processOutput) => {
@@ -1203,6 +1206,7 @@ function listenToProcess({
   output,
   invocationRef,
   parseReadyUrl = parseDevServerUrl,
+  isFatalOutput,
   onPnpmIgnoredBuildsFailure,
 }: {
   process: ChildProcess;
@@ -1213,6 +1217,12 @@ function listenToProcess({
   invocationRef?: AppRunInvocationRef;
   /** Finds the URL to proxy in a chunk of dev-server output. */
   parseReadyUrl?: (message: string) => string | undefined;
+  /**
+   * Output after which the app can't come up although the process lives on
+   * (a dev script whose other half keeps running): stop the whole tree, so
+   * the exit is reported instead of the preview timing out.
+   */
+  isFatalOutput?: (message: string) => boolean;
   onPnpmIgnoredBuildsFailure?: (output: string) => Promise<boolean>;
 }) {
   // Rolling tail, kept only while a self-heal callback could still use it:
@@ -1248,10 +1258,23 @@ function listenToProcess({
       logger.error(`${logPrefix} stderr: ${admitted.message}`);
     }
   };
+  let stoppingAfterFatalOutput = false;
+  const stopOnFatalOutput = (message: string) => {
+    if (stoppingAfterFatalOutput || !isFatalOutput?.(message)) return;
+    if (runningApps.get(appId)?.process !== spawnedProcess) return;
+    stoppingAfterFatalOutput = true;
+    logger.warn(
+      `${logPrefix} the app's server failed while the rest of the dev script runs on; stopping its process tree.`,
+    );
+    void killProcess(spawnedProcess).catch((error) => {
+      logger.warn(`${logPrefix} couldn't stop the process tree:`, error);
+    });
+  };
   spawnedProcess.stdout?.on("data", async (data) => {
     const message = util.stripVTControlCharacters(data.toString());
     appendProcessOutput(message);
     logOutput("stdout", message);
+    stopOnFatalOutput(message);
 
     addLog({
       level: "info",
@@ -1308,6 +1331,7 @@ function listenToProcess({
     const message = util.stripVTControlCharacters(data.toString());
     appendProcessOutput(message);
     logOutput("stderr", message);
+    stopOnFatalOutput(message);
 
     addLog({
       level: "error",
