@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineContract, createClient } from "../contracts/core";
 import { APP_FRAMEWORK_TYPES } from "../../lib/framework_constants";
-import { APP_TYPES } from "../../shared/templates";
+import { APP_TYPES, SUBSTRAT_PHASES } from "../../shared/templates";
 import { ChatModeSchema } from "../../lib/schemas";
 import { SupabaseSelfHostedInstanceSchema } from "./supabase";
 import type { AppRunInvocationRef } from "@/app_run/state";
@@ -44,6 +44,7 @@ export const AppBaseSchema = z.object({
   startCommand: z.string().nullable(),
   /** Non-default app type; null/absent is an ordinary Dyad app. */
   appType: z.enum(APP_TYPES).nullable().optional(),
+  substratPhase: z.enum(SUBSTRAT_PHASES).nullable().optional(),
   isFavorite: z.boolean(),
   testingEnabled: z.boolean(),
   collectionId: z.number().nullable(),

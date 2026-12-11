@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { exec } from "dugite";
 
 const mocks = vi.hoisted(() => ({ spawnStreaming: vi.fn() }));
 vi.mock("@/ipc/utils/spawn_streaming", () => ({
@@ -15,6 +16,7 @@ import { DyadErrorKind } from "@/errors/dyad_error";
 import {
   DEFAULT_SUBSTRAT_CREATE_PACKAGE,
   buildSubstratScaffoldArgs,
+  ensureSubstratApprovedRef,
   getSubstratCreatePackage,
   isSubstratProject,
   scaffoldSubstratApp,
@@ -128,5 +130,43 @@ describe("scaffoldSubstratApp", () => {
     await expect(
       scaffoldSubstratApp({ fullAppPath: appPath }),
     ).rejects.toMatchObject({ kind: DyadErrorKind.UserCancelled });
+  });
+});
+
+describe("ensureSubstratApprovedRef", () => {
+  const git = async (...args: string[]) => {
+    const run = await exec(
+      ["-c", "user.name=Test", "-c", "user.email=test@example.test", ...args],
+      appPath,
+    );
+    expect(run.exitCode, run.stderr).toBe(0);
+    return run.stdout.trim();
+  };
+  const approved = () => git("rev-parse", "refs/substrat/approved");
+
+  beforeEach(async () => {
+    await mkdir(appPath, { recursive: true });
+    await git("init");
+  });
+
+  it("starts an app without one at its current commit", async () => {
+    await git("commit", "--allow-empty", "-m", "scaffold");
+    await ensureSubstratApprovedRef(appPath);
+    expect(await approved()).toBe(await git("rev-parse", "HEAD"));
+  });
+
+  it("never moves an existing approval", async () => {
+    await git("commit", "--allow-empty", "-m", "scaffold");
+    await ensureSubstratApprovedRef(appPath);
+    const first = await approved();
+    await git("commit", "--allow-empty", "-m", "design change");
+    await ensureSubstratApprovedRef(appPath);
+    expect(await approved()).toBe(first);
+  });
+
+  it("refuses an app without commits", async () => {
+    await expect(ensureSubstratApprovedRef(appPath)).rejects.toMatchObject({
+      kind: DyadErrorKind.Precondition,
+    });
   });
 });
