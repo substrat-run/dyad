@@ -1,0 +1,239 @@
+<!doctype html>
+<!--
+  Served by Dyad's preview proxy (worker/proxy_server.js) for a Substrat app
+  whose API answers 404 at `/`: a fresh Substrat app has an API and no web
+  page. Once the app serves its own `/`, this page is never shown again.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Substrat app</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --fg: #1c1c1e;
+        --muted: #636366;
+        --bg: #ffffff;
+        --card: #f4f4f6;
+        --accent: #3b5bdb;
+        --ok: #2b8a3e;
+        --warn: #b35c00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --fg: #f2f2f7;
+          --muted: #a1a1aa;
+          --bg: #121214;
+          --card: #1e1e22;
+          --accent: #91a7ff;
+          --ok: #69db7c;
+          --warn: #ffa94d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          15px/1.55 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 40px 24px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 8px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 28px 0 8px;
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .card {
+        background: var(--card);
+        border-radius: 10px;
+        padding: 16px;
+      }
+      .status {
+        font-weight: 600;
+      }
+      .status[data-state="signed-in"] {
+        color: var(--ok);
+      }
+      .status[data-state="signed-out"],
+      .status[data-state="error"] {
+        color: var(--warn);
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .button {
+        display: inline-block;
+        padding: 6px 14px;
+        border-radius: 6px;
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        text-decoration: none;
+      }
+      .button.primary {
+        background: var(--accent);
+        color: var(--bg);
+      }
+      code {
+        font:
+          13px ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      details pre {
+        overflow: auto;
+        font-size: 12px;
+        margin: 8px 0 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Your Substrat app is running</h1>
+      <p class="muted">
+        It has an API and its data, but no web page yet, so Dyad shows this page
+        in its place. Ask in the chat for the screens you want, and this page
+        gives way to them.
+      </p>
+
+      <h2>Sign-in</h2>
+      <div class="card">
+        <p class="status" id="status" data-state="loading">
+          Checking who is signed in…
+        </p>
+        <p class="muted" id="detail" hidden></p>
+        <div class="actions">
+          <a class="button primary" id="login" href="/api/auth/login" hidden
+            >Sign in</a
+          >
+          <a class="button" id="logout" href="/api/auth/logout" hidden
+            >Sign out</a
+          >
+        </div>
+        <details id="raw" hidden>
+          <summary class="muted">Response from <code>/api/me</code></summary>
+          <pre id="raw-body"></pre>
+        </details>
+      </div>
+
+      <h2>Where things are</h2>
+      <p>
+        The app's design lives in <code>spec/concept.md</code>: its entities,
+        operations, permissions and the decisions log. Changes to the model are
+        approved there before they take effect.
+      </p>
+      <p>
+        Agents and tools can reach the app over MCP at
+        <code id="mcp">/api/mcp</code>.
+      </p>
+      <p class="muted">
+        Sign-in uses a local test issuer with made-up people, and the data is
+        kept in the app's <code>.data</code> folder on this computer.
+      </p>
+    </main>
+    <script>
+      (function () {
+        var statusEl = document.getElementById("status");
+        var detailEl = document.getElementById("detail");
+        var loginEl = document.getElementById("login");
+        var logoutEl = document.getElementById("logout");
+        var rawEl = document.getElementById("raw");
+        var rawBodyEl = document.getElementById("raw-body");
+        document.getElementById("mcp").textContent =
+          window.location.origin + "/api/mcp";
+
+        function show(state, text, detail) {
+          statusEl.dataset.state = state;
+          statusEl.textContent = text;
+          detailEl.hidden = !detail;
+          detailEl.textContent = detail || "";
+          loginEl.hidden = state !== "signed-out";
+          logoutEl.hidden = state !== "signed-in";
+        }
+
+        // `/api/me` answers `{ principal, display, email }` when signed in.
+        function describe(me) {
+          if (!me || typeof me !== "object") return null;
+          var name = typeof me.display === "string" ? me.display : null;
+          var email = typeof me.email === "string" ? me.email : null;
+          if (name && email) return name + " (" + email + ")";
+          return name || email;
+        }
+
+        fetch("/api/me", {
+          credentials: "same-origin",
+          headers: { accept: "application/json" },
+        })
+          .then(function (res) {
+            return res.text().then(function (text) {
+              var body = null;
+              try {
+                body = JSON.parse(text);
+              } catch (e) {}
+              rawEl.hidden = !text;
+              rawBodyEl.textContent = body
+                ? JSON.stringify(body, null, 2)
+                : text;
+              if (res.status === 401 || res.status === 403) {
+                show("signed-out", "Not signed in.");
+                return;
+              }
+              if (!res.ok) {
+                show(
+                  "error",
+                  "The app answered " + res.status + " to /api/me.",
+                  "See the app's console in Dyad for details.",
+                );
+                return;
+              }
+              if (body && body.status === "needs-setup") {
+                show(
+                  "signed-out",
+                  "This app hasn't been set up yet.",
+                  "Sign in to set it up.",
+                );
+                return;
+              }
+              var who = describe(body);
+              show(
+                "signed-in",
+                who ? "Signed in as " + who + "." : "Signed in.",
+              );
+            });
+          })
+          .catch(function (err) {
+            show(
+              "error",
+              "Couldn't reach the app's API.",
+              String((err && err.message) || err),
+            );
+          });
+      })();
+    </script>
+  </body>
+</html>

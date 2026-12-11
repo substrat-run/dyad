@@ -21,6 +21,10 @@ export async function startProxy(
     onStarted?: (proxyUrl: string) => void;
     onError?: (error: DyadError) => void;
     fixedHeaders?: Record<string, string>;
+    /** Forward the browser's Host/Origin/Referer unchanged (Substrat apps). */
+    preserveHost?: boolean;
+    /** Serve Dyad's Substrat landing page while the app 404s at `/`. */
+    substratLanding?: boolean;
     authBootstrapToken: string;
     signal?: AbortSignal;
   },
@@ -45,6 +49,8 @@ export async function startProxy(
         fallbackPortStart,
         maxPortAttempts: PROXY_FALLBACK_MAX_ATTEMPTS,
         fixedHeaders,
+        preserveHost: opts.preserveHost,
+        substratLanding: opts.substratLanding,
         authBootstrapToken,
       },
     },
