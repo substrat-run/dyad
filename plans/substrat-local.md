@@ -253,6 +253,23 @@ många ställen. Gör en Substrat-variant av plan-läget som väljs när
 - Inget körande appläge i designfasen. Förhandsvisningen ersätts av spec-vyn och dev-servern
   startas inte. `pnpm install` körs ändå direkt efter skapandet, eftersom CLI:t behövs.
 
+**Så blev det (grenen `ao/dyad-2/substrat-stage2`):**
+
+- Designfasen körs i de skrivbara agentlägena (Agent och Build), inte som en variant av
+  planläget. Planläget hoppar över commit och mutationsspårning, och designen ska committas
+  varje tur så att `substrat plan --base refs/substrat/approved` ser den. Plan- och Ask-läget
+  är oförändrade, och det initiala chattläget är Dyads vanliga.
+- Fasen lagras i `apps.substrat_phase` (`design`/`build`). Nya Substrat-appar börjar i
+  `design`; appar utan fas räknas som förbi designen.
+- I designfasen filtrerar `shouldIncludeTool` bort allt som ändrar appen utom
+  `planning_questionnaire`, `update_todos`, `write_substrat_spec` och `substrat_plan`.
+- Allowlistan är `spec/concept.md`, `src/entities.ts`, `src/operations.ts`, `src/model.ts`,
+  `src/manifest.ts` och `src/provision.ts` (rollerna ligger i `provision.ts`).
+- `substrat_plan` installerar beroendena vid behov, kör `surface` → `concept sync` →
+  `plan --base refs/substrat/approved` och tar bort `--approve`-raden ur det agenten ser.
+- Fasbytet till `build`, spec-vyn och att dev-servern inte startar i designfasen kommer med
+  etapp 3.
+
 ### Etapp 3: Spec-vy och godkänn-knapp
 
 - Ny förhandsvisningsflik `"spec"`. Den är standard i designfasen och finns kvar i byggfasen.
