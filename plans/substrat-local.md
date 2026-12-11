@@ -215,6 +215,22 @@ många ställen. Gör en Substrat-variant av plan-läget som väljs när
   release-age-undantag (C3), `preserveHost` + `localhost` (C4/C5), en ny port per app för
   utgivaren (`getAppIssuerPort` i `shared/ports.ts`, ett eget portband), och Node ≥ 22.19
   (tvinga managed Node för Substrat-appar om systemnoden är äldre).
+- **Startsida i förhandsvisningen:** scaffolden har inget UI (`/` ger 404) förrän `app/`
+  finns (etapp 4). För att man ska se att appen lever redan efter etapp 1 serverar Dyads
+  proxy en egen startsida, **bara** för Substrat-appar och **bara** när upstream svarar 404 på
+  `GET /` för en HTML-förfrågan. När appen får ett eget UI svarar upstream 200 på `/`, och
+  startsidan försvinner av sig själv. Inga filer skrivs i appen, så Substrats regel att skärmar
+  tillhör appen gäller. Sidan är statisk HTML med lite JavaScript mot appens eget ursprung:
+  - **API-status:** `GET /api/me`. Svarar den med en principal visas namn och e-post,
+    `{"status":"needs-setup"}` betyder att ingen är inloggad, och fel visas som fel.
+  - **Logga in / Logga ut:** länkar till `/api/auth/login` och `/api/auth/logout`. Utgivaren
+    visar sin persona-väljare, och efter callbacken (genom proxyn, se C4/C5) landar man på
+    startsidan igen som inloggad.
+  - **Hänvisningar:** till `spec/concept.md` och appens MCP-endpoint `/api/mcp`, plus en rad
+    om att UI byggs i en senare fas. En lista över operationer kräver `model.json` via IPC och
+    kommer med spec-vyn i etapp 3.
+  - Sidan markeras `x-dyad-substrat-landing: 1` så att tester och felsökning kan se att den
+    kom från Dyad och inte från appen.
 - **Skydd mot självgodkännande:** deterministisk vägran i `run_shell` före säkerhetsgranskningen
   när kommandot innehåller `substrat … plan --approve` eller `--ack-*`. Port av pluginets
   `substratCalls`/`approvalFlags`/`refusalFor` (`hooks/approvals-parse.ts`). Som i pluginet är
@@ -301,7 +317,8 @@ många ställen. Gör en Substrat-variant av plan-läget som väljs när
 | `src/pro/main/ipc/handlers/local_agent/tools/run_shell.ts` | Anropa `refusalFor` före `reviewShellCommand`; vid träff `blocked(...)`. |
 | `src/ipc/services/app_runtime_service.ts` | Substrat-gren i `getDefaultCommand`/`getCommand` (env `PORT`, `ISSUER_PORT`), ready-matcher, `preserveHost`/`localhost` i `ensureProxyForRunningApp`/`previewHostnameFor`. |
 | `shared/ports.ts` | `getAppIssuerPort(appId)` i ett eget band. |
-| `worker/proxy_server.js`, `src/ipc/utils/start_proxy_server.ts` | `workerData.preserveHost`: skicka klientens `Host` i stället för `target.host`. |
+| `worker/proxy_server.js`, `src/ipc/utils/start_proxy_server.ts` | `workerData.preserveHost`: skicka klientens `Host` i stället för `target.host`. `workerData.substratLanding`: servera startsidan när upstream ger 404 på `GET /` med `Accept: text/html`. |
+| `worker/substrat-landing.html` (ny) | Startsidan (statisk HTML + inline-skript mot `/api/me`, `/api/auth/login`, `/api/auth/logout`). |
 | `src/ipc/utils/socket_firewall.ts` (ca rad 539) | `minimumReleaseAgeExclude` för `@substrat-run/*` när appen är Substrat (efter beslut). |
 | `src/ipc/handlers/node_handlers.ts` / managed Node | Kräv ≥ 22.19 för Substrat-appar, annars managed Node. |
 | `src/prompts/system_prompt.ts` (`readAiRules`) | Substrat: läs `AGENTS.md` (+ playbook-urval), ingen React-fallback. |
@@ -352,6 +369,8 @@ många ställen. Gör en Substrat-variant av plan-läget som väljs när
 - `write_substrat_spec`: allowlist och skydd för genererade regioner.
 - Proxy: `preserveHost` skickar klientens Host, och standardläget är oförändrat (utöka
   `src/__tests__/proxy_server_hostname.test.ts`).
+- Proxy-startsidan: serveras vid upstream-404 på `/` med HTML-accept, inte vid 200, inte för
+  `/api/*`, inte för JSON-förfrågningar och aldrig för appar utan `substratLanding`.
 
 **Integration (nattlig / opt-in, kräver nät)**
 
@@ -370,8 +389,9 @@ många ställen. Gör en Substrat-variant av plan-läget som väljs när
   beslutsloggen i `spec/concept.md` innehåller raden → fasen `build`. Variant: ändra modellen
   mellan visning och klick → vägran och nytt delta.
 - `substrat_shell_guard.spec.ts`: agenten försöker `substrat plan --approve …` → blockerad.
-- `substrat_preview_login.spec.ts`: dev-server bakom proxyn, klicka "Logga in" → utgivare →
-  tillbaka i iframen genom proxyn, `/api/me` svarar persona. Verifierar C4/C5 i en riktig
+- `substrat_preview_login.spec.ts`: dev-server bakom proxyn, startsidan visas i iframen,
+  klicka "Logga in" → utgivare → tillbaka på startsidan genom proxyn, som nu visar personans
+  namn från `/api/me`. Verifierar C4/C5 i en riktig
   Electron-iframe, vilket förstudien inte hann göra.
 
 ## Risker
