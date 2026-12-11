@@ -951,6 +951,7 @@ export function registerAppHandlers() {
           name: appName,
           path: appPath,
           appType,
+          substratPhase: appType === "substrat" ? "design" : null,
           // The blueprint step swaps templates in place, which a typed app
           // (Substrat) can't take; it designs through its own flow instead.
           needsAppBlueprint: appType ? false : settings.enableAppBlueprint,

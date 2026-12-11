@@ -12,7 +12,7 @@ import {
 import { relations } from "drizzle-orm";
 import type { ModelMessage } from "ai";
 import type { ModelSelection, StoredChatMode } from "@/lib/schemas";
-import type { AppType } from "@/shared/templates";
+import type { AppType, SubstratPhase } from "@/shared/templates";
 import type { SerializableChatTurnIntent } from "@/chat_stream/transport";
 import {
   CHAT_TURN_TERMINAL_OUTCOMES,
@@ -131,6 +131,9 @@ export const apps = sqliteTable("apps", {
   // ordinary Dyad app; "substrat" is scaffolded by `npm create substrat` and
   // runs its own dev servers, rules (AGENTS.md) and auth.
   appType: text("app_type").$type<AppType>(),
+  // Substrat apps only: "design" until the user approves the design, then
+  // "build". Null for every other app type.
+  substratPhase: text("substrat_phase").$type<SubstratPhase>(),
   chatContext: text("chat_context", { mode: "json" }),
   isFavorite: integer("is_favorite", { mode: "boolean" })
     .notNull()

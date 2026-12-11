@@ -20,6 +20,14 @@ export interface Template {
 export const APP_TYPES = ["substrat"] as const;
 export type AppType = (typeof APP_TYPES)[number];
 
+/**
+ * Where a Substrat app is in its life: `design` until the user approves the
+ * design (the agent writes only the design document and the model), then
+ * `build`.
+ */
+export const SUBSTRAT_PHASES = ["design", "build"] as const;
+export type SubstratPhase = (typeof SUBSTRAT_PHASES)[number];
+
 export function isAppType(value: unknown): value is AppType {
   return (
     typeof value === "string" &&

@@ -126,3 +126,26 @@ export async function setSubstratApprovedRef(
     );
   }
 }
+
+/**
+ * Make sure `refs/substrat/approved` exists, pointing at HEAD when it
+ * doesn't: an app imported, or created before Dyad set the ref, starts out
+ * with its current model as the approved one.
+ */
+export async function ensureSubstratApprovedRef(
+  appPath: string,
+): Promise<void> {
+  const existing = await execGit(
+    ["rev-parse", "--verify", "--quiet", SUBSTRAT_APPROVED_REF],
+    appPath,
+  );
+  if (existing.exitCode === 0) return;
+  const head = await execGit(["rev-parse", "--verify", "HEAD"], appPath);
+  if (head.exitCode !== 0) {
+    throw new DyadError(
+      `This app has no commits yet, so Dyad has no approved design to compare against. ${head.stderr.trim()}`.trim(),
+      DyadErrorKind.Precondition,
+    );
+  }
+  await setSubstratApprovedRef(appPath, head.stdout.trim());
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `apps` ADD `substrat_phase` text;
