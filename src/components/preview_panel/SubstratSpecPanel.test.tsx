@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   spec: null as unknown as SubstratSpec,
   mutate: vi.fn(),
   refetch: vi.fn(),
+  streamMessage: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -16,7 +17,11 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 vi.mock("@/atoms/appAtoms", () => ({ selectedAppIdAtom: Symbol("app-id") }));
+vi.mock("@/atoms/chatAtoms", () => ({ selectedChatIdAtom: Symbol("chat-id") }));
 vi.mock("jotai", () => ({ useAtomValue: () => 3 }));
+vi.mock("@/hooks/useStreamChat", () => ({
+  useStreamChat: () => ({ streamMessage: mocks.streamMessage }),
+}));
 vi.mock("@/hooks/useLoadApp", () => ({
   useLoadApp: () => ({
     app: { id: 3, appType: "substrat", substratPhase: "design" },
@@ -39,7 +44,11 @@ vi.mock("@/components/chat/DyadMarkdownParser", () => ({
 }));
 vi.mock("@/lib/toast", () => ({ showError: vi.fn(), showSuccess: vi.fn() }));
 
-import { SubstratSpecPanel, withoutHtmlComments } from "./SubstratSpecPanel";
+import {
+  SubstratSpecPanel,
+  substratApprovedPrompt,
+  withoutHtmlComments,
+} from "./SubstratSpecPanel";
 
 const baseSpec = (): SubstratSpec => ({
   phase: "design",
@@ -131,6 +140,21 @@ describe("SubstratSpecPanel", () => {
       { appId: 3, digest: "e3ed", by: "Greta", why: "It fits the loan desk" },
       expect.any(Object),
     );
+  });
+
+  it("tells the chat to keep building once the design is approved", async () => {
+    const user = await openDelta();
+    await user.type(screen.getByLabelText("substratSpec.reasonLabel"), "Yes");
+    fireEvent.submit(screen.getByTestId("substrat-approve-form"));
+    expect(mocks.streamMessage).not.toHaveBeenCalled();
+
+    const [, { onSuccess }] = mocks.mutate.mock.calls.at(-1)!;
+    onSuccess({ digest: "e3ed", commitHash: "abc", phase: "build" });
+    expect(mocks.streamMessage).toHaveBeenCalledWith({
+      prompt: substratApprovedPrompt("e3ed"),
+      chatId: 3,
+      appId: 3,
+    });
   });
 
   it("needs a name to approve", async () => {

@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { selectedAppIdAtom } from "@/atoms/appAtoms";
+import { selectedChatIdAtom } from "@/atoms/chatAtoms";
 import { VanillaMarkdownParser } from "@/components/chat/DyadMarkdownParser";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoadApp } from "@/hooks/useLoadApp";
+import { useStreamChat } from "@/hooks/useStreamChat";
 import {
   useApproveSubstratDesign,
   useSubstratSpec,
@@ -236,6 +238,11 @@ function Delta({ appId, spec }: { appId: number; spec: SubstratSpec }) {
   );
 }
 
+/** What the chat is told once the user approves the design in the Spec tab. */
+export function substratApprovedPrompt(digest: string): string {
+  return `I approved the design in the Spec tab (digest ${digest}). Continue building it.`;
+}
+
 function ApproveForm({
   appId,
   digest,
@@ -249,6 +256,8 @@ function ApproveForm({
   const [by, setBy] = useState(defaultApprover ?? "");
   const [why, setWhy] = useState("");
   const approve = useApproveSubstratDesign();
+  const chatId = useAtomValue(selectedChatIdAtom);
+  const { streamMessage } = useStreamChat({ hasChatId: false });
   const canApprove =
     by.trim().length > 0 && why.trim().length > 0 && !approve.isPending;
 
@@ -262,7 +271,18 @@ function ApproveForm({
         approve.mutate(
           { appId, digest, by: by.trim(), why: why.trim() },
           {
-            onSuccess: () => showSuccess(t("substratSpec.approved")),
+            onSuccess: (result) => {
+              showSuccess(t("substratSpec.approved"));
+              // Approving is the go-ahead: the agent waits for it, so pick
+              // the build up where it stopped instead of making the user ask.
+              if (chatId) {
+                streamMessage({
+                  prompt: substratApprovedPrompt(result.digest),
+                  chatId,
+                  appId,
+                });
+              }
+            },
             onError: (error) => showError(error),
           },
         );
