@@ -414,6 +414,13 @@
       "when": 1797021226002,
       "tag": "0058_secret_rocket_racer",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1797025142280,
+      "tag": "0059_majestic_leopardon",
+      "breakpoints": true
     }
   ]
 }
