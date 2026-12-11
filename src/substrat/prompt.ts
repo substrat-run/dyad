@@ -51,6 +51,15 @@ export const SUBSTRAT_BUILD_PHASE_RULES = `# The design is approved
   model are what they agreed to. Build that design, following the playbook in
   \`.substrat/playbook.md\` from Step 5 on: reshape the reference vertical into
   their domain rather than starting from scratch.
+- The reference vertical's wiring outlives its model. The \`"substrat"\` →
+  \`"entry"\` section of \`package.json\` still names its operation exports
+  (\`operations\`, \`model\`), its owner role (\`ownerRole\`) and its routes, and
+  \`src/worker.generated.ts\` is emitted from that section. When you replace the
+  reference model, point \`substrat.entry\` at the new exports and at an owner
+  role \`src/provision.ts\` defines, fix every module that still imports the old
+  exports, then run \`substrat entry\` to re-emit \`src/worker.generated.ts\`
+  (\`substrat entry --check\` exits 1 while it is stale). Until they agree,
+  \`substrat serve\` refuses to start and the app doesn't run.
 - Don't change the model to make the build pass. If a handler can't return
   what the model declares, say so and stop. A model change the user asks for
   goes through the gate again: run \`substrat_plan\` and show them the delta;

@@ -92,6 +92,12 @@ describe("readSubstratAiRules in the design phase", () => {
     }
   });
 
+  it("tells the build to rewire the entry when the reference model goes", () => {
+    expect(SUBSTRAT_BUILD_PHASE_RULES).toContain("`substrat.entry`");
+    expect(SUBSTRAT_BUILD_PHASE_RULES).toContain("`ownerRole`");
+    expect(SUBSTRAT_BUILD_PHASE_RULES).toContain("run `substrat entry`");
+  });
+
   it("tells the agent the design is approved once it is", async () => {
     expect(await readSubstratAiRules(appPath, { phase: "build" })).toContain(
       SUBSTRAT_BUILD_PHASE_RULES,
