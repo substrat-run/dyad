@@ -8,7 +8,10 @@ import { db } from "@/db";
 import { apps, chats } from "@/db/schema";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
 import { getAllTemplates } from "../utils/template_utils";
-import { localTemplatesData } from "../../shared/templates";
+import {
+  localTemplatesData,
+  swappableTemplatesData,
+} from "../../shared/templates";
 import { createTypedHandler } from "./base";
 import { templateContracts } from "../types/templates";
 import { getDyadAppPath } from "../../paths/paths";
@@ -176,6 +179,15 @@ export function registerTemplateHandlers() {
 
   createTypedHandler(templateContracts.applyAppTemplate, async (_, params) => {
     const { appId, templateId, chatId } = params;
+    if (
+      localTemplatesData.some((t) => t.id === templateId) &&
+      !swappableTemplatesData.some((t) => t.id === templateId)
+    ) {
+      throw new DyadError(
+        `The "${templateId}" template creates a different kind of app and can't be applied to an existing one. Create a new app with it instead.`,
+        DyadErrorKind.Precondition,
+      );
+    }
 
     const result = await appOperationCoordinator.run(
       {
