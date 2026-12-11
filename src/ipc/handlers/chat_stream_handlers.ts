@@ -1,3 +1,4 @@
+import { isSubstratDesignPhase } from "@/substrat/design";
 import { SubscriptionBillingError } from "@/shared/subscription_billing_error";
 import { DEFAULT_ENABLE_SUGGESTED_PROMPTS } from "@/shared/settings_defaults";
 import {
@@ -2491,6 +2492,7 @@ ${componentSnippet}
 
         const aiRules = await readAiRules(turnAppPath, {
           appType: updatedChat.app.appType,
+          substratPhase: updatedChat.app.substratPhase,
         });
 
         // Get theme prompt for the app (null themeId means "no theme")
@@ -2654,6 +2656,7 @@ ${componentSnippet}
           runBuildToolAvailable,
           suggestedPromptsEnabled:
             settings.enableSuggestedPrompts ?? DEFAULT_ENABLE_SUGGESTED_PROMPTS,
+          substratDesign: isSubstratDesignPhase(updatedChat.app),
         });
 
         // Add information for any legacy caller that still injects full

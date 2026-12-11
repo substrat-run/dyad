@@ -82,6 +82,11 @@ import {
 } from "./tools/mcp_type_defs";
 import { writeAppBlueprintTool } from "./tools/write_app_blueprint";
 import {
+  substratPlanTool,
+  writeSubstratSpecTool,
+} from "./tools/substrat_design";
+import { isSubstratDesignPhase } from "@/substrat/design";
+import {
   gitDiffTool,
   gitLogTool,
   gitRestoreFileTool,
@@ -205,6 +210,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   exitPlanTool,
   // App blueprint tools
   writeAppBlueprintTool,
+  // Substrat design tools
+  writeSubstratSpecTool,
+  substratPlanTool,
 ];
 // ============================================================================
 // Agent Tool Name Type (derived from TOOL_DEFINITIONS)
@@ -493,6 +501,8 @@ export const BUILD_MODE_TOOL_NAMES = [
   "read_guide",
   "planning_questionnaire",
   "write_app_blueprint",
+  "write_substrat_spec",
+  "substrat_plan",
 ] as const satisfies readonly AgentToolName[];
 
 const BUILD_MODE_TOOL_NAME_SET = new Set<AgentToolName>(BUILD_MODE_TOOL_NAMES);
@@ -521,6 +531,8 @@ export async function estimateAgentToolTokens({
   reinstallAndRestartAppToolAvailable = true,
   mcpToolDefs = [],
   suggestablePlugins = [],
+  appType = null,
+  substratPhase = null,
 }: {
   toolProfile?: "agent" | "build";
   readOnly?: boolean;
@@ -545,7 +557,10 @@ export async function estimateAgentToolTokens({
   mcpToolDefs?: McpToolDef[];
   suggestablePlugins?: SuggestablePlugin[];
   appPath?: string;
+  appType?: AgentContext["appType"];
+  substratPhase?: AgentContext["substratPhase"];
 }): Promise<number> {
+  const substratDesign = isSubstratDesignPhase({ appType, substratPhase });
   const estimateContext = {
     appPath,
     freeModelMode,
@@ -565,7 +580,9 @@ export async function estimateAgentToolTokens({
     preCommitHookAvailable,
     reinstallAndRestartAppToolAvailable,
     suggestablePlugins,
-    sandboxWriteFileHostEnabled: !readOnly && !planModeOnly,
+    appType,
+    substratPhase,
+    sandboxWriteFileHostEnabled: !readOnly && !planModeOnly && !substratDesign,
   } as AgentContext;
   const options: BuildAgentToolSetOptions = {
     toolProfile,
@@ -684,6 +701,18 @@ const PRO_AGENT_ONLY_TOOLS = new Set<string>();
 const APP_BLUEPRINT_TOOLS = new Set<string>(["write_app_blueprint"]);
 
 /**
+ * The state-modifying tools a Substrat app's design phase keeps: asking the
+ * user, tracking todos, and editing and checking the design. Everything else
+ * that changes the app waits for the user to approve the design.
+ */
+const SUBSTRAT_DESIGN_PHASE_TOOLS = new Set<string>([
+  "planning_questionnaire",
+  "update_todos",
+  "write_substrat_spec",
+  "substrat_plan",
+]);
+
+/**
  * Tools that enforce the app-blueprint precondition themselves at the
  * capability layer instead of at the wrapper level. execute_sandbox_script
  * is state-modifying only because it MAY expose the write_file host
@@ -795,6 +824,15 @@ export function shouldIncludeTool(
     options.readOnly &&
     toolModifiesState(tool, ctx) &&
     !toolAllowedInReadOnlyModes(tool, ctx)
+  ) {
+    return false;
+  }
+  // A Substrat app's design phase: read, ask, and edit the design only.
+  if (
+    isSubstratDesignPhase(ctx) &&
+    toolModifiesState(tool, ctx) &&
+    !toolAllowedInReadOnlyModes(tool, ctx) &&
+    !SUBSTRAT_DESIGN_PHASE_TOOLS.has(tool.name)
   ) {
     return false;
   }

@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import log from "electron-log";
-import { SUBSTRAT_APPROVED_REF } from "./refs";
+import type { SubstratPhase } from "@/shared/templates";
+import { formatSubstratDesignSteps } from "./design_prompt";
 
 const logger = log.scope("substrat_prompt");
 
@@ -35,10 +36,9 @@ export const SUBSTRAT_IN_DYAD_RULES = `# Working on this Substrat app in Dyad
 - Don't add Supabase, Neon or any other database. Every tenant already has its
   own database in Substrat.
 - Changes to the model (entities, operations, roles, permissions, lifecycles)
-  pass the design gate. After changing the model, run
-  \`pnpm exec substrat surface\`, then
-  \`pnpm exec substrat plan --base ${SUBSTRAT_APPROVED_REF}\`, and show the user
-  the delta it prints.
+  pass the design gate. After changing the model, run the \`substrat_plan\`
+  tool, which regenerates the artifacts and shows the delta against the
+  design the user last approved, and show the user that delta.
 - Never run \`substrat plan --approve\` or pass any \`--ack-*\` flag. Approving a
   design or acknowledging a migration is the user's decision, and Dyad refuses
   these commands from the agent.
@@ -60,10 +60,18 @@ async function readOptional(filePath: string): Promise<string | null> {
  * one, else the project's `AGENTS.md`, followed by how Dyad runs the app.
  * Never Dyad's React rules, which describe a different kind of app.
  */
-export async function readSubstratAiRules(appPath: string): Promise<string> {
+export async function readSubstratAiRules(
+  appPath: string,
+  options: { phase?: SubstratPhase | null } = {},
+): Promise<string> {
   const projectRules =
     (await readOptional(path.join(appPath, "AI_RULES.md"))) ??
     (await readOptional(path.join(appPath, "AGENTS.md"))) ??
     SUBSTRAT_FALLBACK_RULES;
-  return `${projectRules.trimEnd()}\n\n${SUBSTRAT_IN_DYAD_RULES}\n`;
+  const rules = `${projectRules.trimEnd()}\n\n${SUBSTRAT_IN_DYAD_RULES}\n`;
+  if (options.phase !== "design") return rules;
+  const playbook = await readOptional(
+    path.join(appPath, ".substrat", "playbook.md"),
+  );
+  return `${rules}\n${formatSubstratDesignSteps(playbook)}\n`;
 }
