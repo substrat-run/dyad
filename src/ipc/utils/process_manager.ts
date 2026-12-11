@@ -22,6 +22,12 @@ const logger = log.scope("process_manager");
 export interface RunningAppInfo {
   /** Preview address choice captured at startup; settings changes need a restart. */
   previewHostname?: string;
+  /**
+   * Set for Substrat apps: the preview proxy keeps the browser's `Host`
+   * (Substrat builds its sign-in redirect from it) and serves Dyad's landing
+   * page while the app has no page of its own at `/`.
+   */
+  substrat?: boolean;
   process: ChildProcess | null;
   processId: number;
   /** Correlation identity of the run/restart that owns this producer. */

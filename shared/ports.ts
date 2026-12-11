@@ -108,6 +108,38 @@ export const E2E_TEST_SERVER_PORT_START =
 export const E2E_TEST_SERVER_PORT_RANGE = 200;
 
 /**
+ * Substrat apps run a second dev server next to their API: a local OIDC
+ * issuer the preview signs in against. Its port band sits directly above the
+ * E2E test-server band: apps take the first `ISSUER_SLOT_RANGE` slots
+ * (52350..53349), isolated workspaces the next (53350..54349). The issuer's
+ * origin is part of the session it hands out, so like the proxy port it must
+ * stay stable across restarts.
+ */
+const ISSUER_PORT_BASE =
+  E2E_TEST_SERVER_PORT_START + E2E_TEST_SERVER_PORT_RANGE;
+const ISSUER_SLOT_RANGE = 1_000;
+const E2E_ISSUER_RANGE = 50;
+const E2E_ISSUER_SHARDS = ISSUER_SLOT_RANGE / E2E_ISSUER_RANGE;
+
+export function getAppIssuerPort(appId: number): number {
+  const workspaceId = workspaceIdFromRuntimeId(appId);
+  if (workspaceId !== null) {
+    return (
+      ISSUER_PORT_BASE + ISSUER_SLOT_RANGE + workspacePortOffset(workspaceId)
+    );
+  }
+  const e2eIndex = getE2ePortBlockIndex();
+  if (e2eIndex != null) {
+    return (
+      ISSUER_PORT_BASE +
+      (e2eIndex % E2E_ISSUER_SHARDS) * E2E_ISSUER_RANGE +
+      (Math.abs(appId) % E2E_ISSUER_RANGE)
+    );
+  }
+  return ISSUER_PORT_BASE + (Math.abs(appId) % ISSUER_SLOT_RANGE);
+}
+
+/**
  * Isolated chat workspaces run their own previews (see
  * shared/workspace_runtime_id.ts). Their dev servers span 30100..31099 and
  * their proxies 31100..32099: directly below the app band, so a workspace
@@ -148,7 +180,9 @@ export function isReservedDyadPort(port: number): boolean {
     (port >= APP_PORT_BASE && port < APP_PORT_BASE + APP_PORT_RANGE) ||
     (port >= PROXY_PORT_BASE && port < PROXY_PORT_BASE + PROXY_PORT_RANGE) ||
     (port >= PROXY_FALLBACK_PORT_START &&
-      port < PROXY_FALLBACK_PORT_START + PROXY_FALLBACK_MAX_ATTEMPTS)
+      port < PROXY_FALLBACK_PORT_START + PROXY_FALLBACK_MAX_ATTEMPTS) ||
+    (port >= ISSUER_PORT_BASE &&
+      port < ISSUER_PORT_BASE + 2 * ISSUER_SLOT_RANGE)
   );
 }
 
