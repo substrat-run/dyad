@@ -8,6 +8,7 @@ import { isChatPanelHiddenAtom, isPreviewOpenAtom } from "@/atoms/viewAtoms";
 import { previewNativeViewAppIdAtom } from "@/atoms/previewAtoms";
 import { usePreviewNativeOverlay } from "./usePreviewNativeOverlay";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
+import { useLoadApp } from "@/hooks/useLoadApp";
 import {
   AlertTriangle,
   Code,
@@ -18,6 +19,7 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  ScrollText,
   Shield,
   Wrench,
   X,
@@ -57,6 +59,11 @@ const TAB_ORDER = [
   "problems",
   "security",
   "tests",
+] as const satisfies readonly ToolbarMode[];
+/** A Substrat app leads with its design. */
+const SUBSTRAT_TAB_ORDER = [
+  "spec",
+  ...TAB_ORDER,
 ] as const satisfies readonly ToolbarMode[];
 const VERSION_TAB_ORDER = ["preview", "code"] as const satisfies readonly [
   ToolbarMode,
@@ -220,6 +227,8 @@ export const PreviewToolbar = () => {
     ? getVersionDisplayId(selectedVersionId, versions)
     : null;
   const { problemReport } = useCheckProblems(selectedAppId);
+  const { app: selectedApp } = useLoadApp(selectedAppId);
+  const isSubstratApp = selectedApp?.appType === "substrat";
 
   const handleOverflowOpenChange = (open: boolean) => {
     setIsOverflowOpen(open);
@@ -303,11 +312,18 @@ export const PreviewToolbar = () => {
       label: t("preview.publish"),
       testId: "publish-mode-button",
     },
+    spec: {
+      icon: <ScrollText size={16} />,
+      label: t("preview.spec"),
+      testId: "spec-mode-button",
+    },
   };
 
   const tabOrder: readonly ToolbarMode[] = isVersionSelected
     ? VERSION_TAB_ORDER
-    : TAB_ORDER;
+    : isSubstratApp
+      ? SUBSTRAT_TAB_ORDER
+      : TAB_ORDER;
 
   // Overflow needs real pixel widths (labels vary by locale), so an invisible
   // replica of every tab is measured and the visible set computed from that.

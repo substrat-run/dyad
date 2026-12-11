@@ -32,6 +32,7 @@ import { PublishPanel } from "./PublishPanel";
 import { SecurityPanel } from "./SecurityPanel";
 import { TestsPanel } from "./TestsPanel";
 import { PlanPanel } from "./PlanPanel";
+import { SubstratSpecPanel } from "./SubstratSpecPanel";
 import { PackageManagerWarningBanner } from "./PackageManagerWarningBanner";
 import { NeonMigrationBanner } from "./NeonMigrationBanner";
 import { SupabaseFunctionUpdateBanner } from "./SupabaseFunctionUpdateBanner";
@@ -167,6 +168,23 @@ export function PreviewPanel() {
     !nodeVersion;
 
   const latestMessage = latestConsoleEntry?.message;
+
+  // A Substrat app in its design phase opens on its Spec tab, once per
+  // selection so the user can still move to the preview. Other apps have no
+  // Spec tab, so a stale one falls back to the preview.
+  const specDefaultedForAppRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!app || app.id !== selectedAppId) return;
+    if (app.appType !== "substrat") {
+      if (previewMode === "spec") setPreviewMode("preview");
+      return;
+    }
+    if (specDefaultedForAppRef.current === app.id) return;
+    specDefaultedForAppRef.current = app.id;
+    if (app.substratPhase === "design" && previewMode === "preview") {
+      setPreviewMode("spec");
+    }
+  }, [app, selectedAppId, previewMode, setPreviewMode]);
 
   // The native view exists only to give a test run a real page to drive, so
   // close it as soon as no run is in flight and hand the user back to the Tests
@@ -386,6 +404,8 @@ export function PreviewPanel() {
                   <TestsPanel />
                 ) : previewMode === "plan" ? (
                   <PlanPanel />
+                ) : previewMode === "spec" ? (
+                  <SubstratSpecPanel />
                 ) : (
                   <Problems />
                 )}

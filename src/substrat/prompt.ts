@@ -44,6 +44,18 @@ export const SUBSTRAT_IN_DYAD_RULES = `# Working on this Substrat app in Dyad
   these commands from the agent.
 - Don't run \`substrat login\`, \`substrat push\` or other deploy commands.`;
 
+/** Once the user has approved the design in Dyad's Spec tab. */
+export const SUBSTRAT_BUILD_PHASE_RULES = `# The design is approved
+
+- The user approved the design in Dyad's Spec tab: \`spec/concept.md\` and the
+  model are what they agreed to. Build that design, following the playbook in
+  \`.substrat/playbook.md\` from Step 5 on: reshape the reference vertical into
+  their domain rather than starting from scratch.
+- Don't change the model to make the build pass. If a handler can't return
+  what the model declares, say so and stop. A model change the user asks for
+  goes through the gate again: run \`substrat_plan\` and show them the delta;
+  they approve it in the Spec tab.`;
+
 async function readOptional(filePath: string): Promise<string | null> {
   try {
     return await fs.readFile(filePath, "utf8");
@@ -69,6 +81,9 @@ export async function readSubstratAiRules(
     (await readOptional(path.join(appPath, "AGENTS.md"))) ??
     SUBSTRAT_FALLBACK_RULES;
   const rules = `${projectRules.trimEnd()}\n\n${SUBSTRAT_IN_DYAD_RULES}\n`;
+  if (options.phase === "build") {
+    return `${rules}\n${SUBSTRAT_BUILD_PHASE_RULES}\n`;
+  }
   if (options.phase !== "design") return rules;
   const playbook = await readOptional(
     path.join(appPath, ".substrat", "playbook.md"),

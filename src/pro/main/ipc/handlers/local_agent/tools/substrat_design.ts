@@ -13,6 +13,7 @@ import {
   normalizeSubstratDesignPath,
 } from "@/substrat/design";
 import { runSubstratDesignCheck } from "@/substrat/cli";
+import { withoutApproveCommand } from "@/substrat/spec";
 import {
   ToolDefinition,
   AgentContext,
@@ -100,18 +101,6 @@ export const writeSubstratSpecTool: ToolDefinition<
 
 const substratPlanSchema = z.object({});
 
-/**
- * `substrat plan` closes with the exact `--approve` command. The approval is
- * the user's, so the agent never sees it as a line to run.
- */
-export function withoutApproveCommand(markdown: string): string {
-  return markdown
-    .split("\n")
-    .filter((line) => !line.includes("--approve"))
-    .join("\n")
-    .trim();
-}
-
 export const substratPlanTool: ToolDefinition<
   z.infer<typeof substratPlanSchema>
 > = {
@@ -161,8 +150,8 @@ export const substratPlanTool: ToolDefinition<
       return `${delta}\n\nThe model is what the user last approved: there is nothing to approve.`;
     }
     const next = isSubstratDesignPhase(ctx)
-      ? "Walk the user through this delta in their own words, above all who is denied what, and stop. The user approves the design themselves in Dyad; never run `substrat plan --approve`."
-      : "Show the user this delta. They approve it themselves; never run `substrat plan --approve`.";
+      ? "Walk the user through this delta in their own words, above all who is denied what, and stop. The user approves the design themselves, in the Spec tab of Dyad's preview panel; never run `substrat plan --approve`."
+      : "Show the user this delta. They approve it themselves, in the Spec tab of Dyad's preview panel; never run `substrat plan --approve`.";
     return `${delta}\n\nDigest: ${result.digest}. Spec-version impact: ${result.bump}.\n\n${next}`;
   },
 };
