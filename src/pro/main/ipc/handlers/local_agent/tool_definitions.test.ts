@@ -64,6 +64,8 @@ describe("Build mode tool profile", () => {
       "read_guide",
       "planning_questionnaire",
       "write_app_blueprint",
+      "write_substrat_spec",
+      "substrat_plan",
     ]);
 
     const definitions = new Map(
