@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineContract, createClient } from "../contracts/core";
-import { SUBSTRAT_PHASES } from "@/shared/templates";
+import { SUBSTRAT_PHASES } from "../../shared/templates";
 
 // =============================================================================
 // Substrat Contracts
