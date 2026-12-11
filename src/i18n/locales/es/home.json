@@ -280,6 +280,7 @@
     "security": "Seguridad",
     "publish": "Publicar",
     "tests": "Pruebas",
+    "spec": "Especificación",
     "testQueued": "En cola",
     "testRunsQueued_one": "{{count}} ejecución en cola",
     "testRunsQueued_other": "{{count}} ejecuciones en cola",
@@ -944,5 +945,33 @@
     "neonPending": "Registrando la dirección de vista previa de esta app en Neon en segundo plano. El inicio de sesión OAuth y las redirecciones de autenticación podrían no funcionar hasta que termine el registro.",
     "supabasePending": "Registrando las URL de redirección de vista previa de esta app en Supabase en segundo plano. Las redirecciones de autenticación podrían no funcionar hasta que termine el registro.",
     "retry": "Reiniciar y reintentar"
+  },
+  "substratSpec": {
+    "title": "Diseño",
+    "phaseDesign": "Fase de diseño",
+    "phaseBuild": "Fase de construcción",
+    "refresh": "Actualizar",
+    "loading": "Comprobando el diseño…",
+    "loadError": "No se pudo leer el diseño.",
+    "tabs": {
+      "concept": "Concepto",
+      "model": "Modelo",
+      "permissions": "Permisos",
+      "api": "API",
+      "delta": "Cambios"
+    },
+    "missing": "Aún no está escrito.",
+    "modelUnavailable": "El modelo se muestra cuando el diseño es válido.",
+    "planFailed": "{{step}} falló. Pide a la IA que corrija el modelo.",
+    "nothingToApprove": "Nada que aprobar: es el diseño que aprobaste por última vez.",
+    "deltaSummary": "Cambios {{digest}} · impacto {{bump}}",
+    "approveTitle": "Aprobar este diseño",
+    "approveHelp": "Tu aprobación se registra en el registro de decisiones de spec/concept.md. Después la IA puede empezar a construir.",
+    "approverLabel": "Tu nombre",
+    "reasonLabel": "Por qué lo apruebas",
+    "reasonPlaceholder": "Con tus propias palabras",
+    "approve": "Aprobar diseño",
+    "approving": "Aprobando…",
+    "approved": "Diseño aprobado. Pide a la IA que lo construya."
   }
 }

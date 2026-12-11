@@ -282,6 +282,7 @@
     "security": "Güvenlik",
     "publish": "Yayımla",
     "tests": "Testler",
+    "spec": "Belirtim",
     "plan": "Plan",
     "moreOptions": "Daha fazla seçenek",
     "rebuild": "Yeniden Derle",
@@ -1008,5 +1009,33 @@
     "neonPending": "Bu uygulamanın önizleme adresi arka planda Neon'a kaydediliyor. Kayıt tamamlanana kadar OAuth oturum açma ve kimlik doğrulama yönlendirmeleri çalışmayabilir.",
     "supabasePending": "Bu uygulamanın önizleme yönlendirme URL'leri arka planda Supabase'e kaydediliyor. Kayıt tamamlanana kadar kimlik doğrulama yönlendirmeleri çalışmayabilir.",
     "retry": "Yeniden başlat ve tekrar dene"
+  },
+  "substratSpec": {
+    "title": "Tasarım",
+    "phaseDesign": "Tasarım aşaması",
+    "phaseBuild": "Geliştirme aşaması",
+    "refresh": "Yenile",
+    "loading": "Tasarım denetleniyor…",
+    "loadError": "Tasarım okunamadı.",
+    "tabs": {
+      "concept": "Kavram",
+      "model": "Model",
+      "permissions": "İzinler",
+      "api": "API",
+      "delta": "Değişiklikler"
+    },
+    "missing": "Henüz yazılmadı.",
+    "modelUnavailable": "Tasarım doğrulandığında model gösterilir.",
+    "planFailed": "{{step}} başarısız oldu. Yapay zekadan modeli düzeltmesini isteyin.",
+    "nothingToApprove": "Onaylanacak bir şey yok: bu, en son onayladığınız tasarım.",
+    "deltaSummary": "Değişiklikler {{digest}} · etki {{bump}}",
+    "approveTitle": "Bu tasarımı onayla",
+    "approveHelp": "Onayınız spec/concept.md dosyasındaki karar günlüğüne yazılır. Ardından yapay zeka geliştirmeye başlayabilir.",
+    "approverLabel": "Adınız",
+    "reasonLabel": "Neden onaylıyorsunuz",
+    "reasonPlaceholder": "Kendi sözlerinizle",
+    "approve": "Tasarımı onayla",
+    "approving": "Onaylanıyor…",
+    "approved": "Tasarım onaylandı. Yapay zekadan onu geliştirmesini isteyin."
   }
 }

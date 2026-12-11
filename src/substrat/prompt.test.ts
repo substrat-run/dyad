@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readAiRules } from "@/prompts/system_prompt";
 import {
+  SUBSTRAT_BUILD_PHASE_RULES,
   SUBSTRAT_FALLBACK_RULES,
   SUBSTRAT_IN_DYAD_RULES,
   readSubstratAiRules,
@@ -88,6 +89,17 @@ describe("readSubstratAiRules in the design phase", () => {
     for (const phase of ["build", null] as const) {
       const rules = await readSubstratAiRules(appPath, { phase });
       expect(rules).not.toContain("design steps");
+    }
+  });
+
+  it("tells the agent the design is approved once it is", async () => {
+    expect(await readSubstratAiRules(appPath, { phase: "build" })).toContain(
+      SUBSTRAT_BUILD_PHASE_RULES,
+    );
+    for (const phase of ["design", null] as const) {
+      expect(await readSubstratAiRules(appPath, { phase })).not.toContain(
+        SUBSTRAT_BUILD_PHASE_RULES,
+      );
     }
   });
 

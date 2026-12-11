@@ -14,6 +14,7 @@ import {
 } from "../types/coolify_setup";
 import { cloudflareContracts } from "../types/cloudflare";
 import { workspaceContracts } from "../types/workspace";
+import { substratContracts } from "../types/substrat";
 import {
   VALID_INVOKE_CHANNELS,
   VALID_RECEIVE_CHANNELS,
@@ -107,6 +108,14 @@ describe("chat workspace preload channels", () => {
     // Without these the preview cannot tell which workspace a chat uses and
     // keeps re-resolving, and isolated chats lose Undo, Retry, and status.
     for (const contract of Object.values(workspaceContracts)) {
+      expect(VALID_INVOKE_CHANNELS).toContain(contract.channel);
+    }
+  });
+});
+
+describe("substrat preload channels", () => {
+  it("allows every Substrat invoke contract", () => {
+    for (const contract of Object.values(substratContracts)) {
       expect(VALID_INVOKE_CHANNELS).toContain(contract.channel);
     }
   });

@@ -397,6 +397,12 @@ export const queryKeys = {
     status: ["freeAgentQuotaStatus"] as const,
   },
 
+  substrat: {
+    all: ["substrat"] as const,
+    spec: ({ appId }: { appId: number }) =>
+      ["substrat", "spec", appId] as const,
+  },
+
   // ─────────────────────────────────────────────────────────────────────────────
   // Free Pro Model Quota
   // ─────────────────────────────────────────────────────────────────────────────

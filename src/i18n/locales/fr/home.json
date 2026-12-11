@@ -282,6 +282,7 @@
     "security": "Sécurité",
     "publish": "Publier",
     "tests": "Tests",
+    "spec": "Spécification",
     "testQueued": "En attente",
     "testRunsQueued_one": "{{count}} exécution en attente",
     "testRunsQueued_other": "{{count}} exécutions en attente",
@@ -1008,5 +1009,33 @@
     "neonPending": "Enregistrement de l'adresse d'aperçu de cette application auprès de Neon en arrière-plan. La connexion OAuth et les redirections d'authentification peuvent ne pas fonctionner avant la fin de l'enregistrement.",
     "supabasePending": "Enregistrement des URL de redirection d'aperçu de cette application auprès de Supabase en arrière-plan. Les redirections d'authentification peuvent ne pas fonctionner avant la fin de l'enregistrement.",
     "retry": "Redémarrer et réessayer"
+  },
+  "substratSpec": {
+    "title": "Conception",
+    "phaseDesign": "Phase de conception",
+    "phaseBuild": "Phase de construction",
+    "refresh": "Actualiser",
+    "loading": "Vérification de la conception…",
+    "loadError": "Impossible de lire la conception.",
+    "tabs": {
+      "concept": "Concept",
+      "model": "Modèle",
+      "permissions": "Autorisations",
+      "api": "API",
+      "delta": "Modifications"
+    },
+    "missing": "Pas encore rédigé.",
+    "modelUnavailable": "Le modèle s'affiche une fois la conception validée.",
+    "planFailed": "{{step}} a échoué. Demandez à l'IA de corriger le modèle.",
+    "nothingToApprove": "Rien à approuver\u00a0: c'est la conception que vous avez approuvée en dernier.",
+    "deltaSummary": "Modifications {{digest}} · impact {{bump}}",
+    "approveTitle": "Approuver cette conception",
+    "approveHelp": "Votre approbation est inscrite dans le journal des décisions de spec/concept.md. L'IA peut ensuite commencer à construire.",
+    "approverLabel": "Votre nom",
+    "reasonLabel": "Pourquoi vous l'approuvez",
+    "reasonPlaceholder": "Avec vos propres mots",
+    "approve": "Approuver la conception",
+    "approving": "Approbation…",
+    "approved": "Conception approuvée. Demandez à l'IA de la construire."
   }
 }
