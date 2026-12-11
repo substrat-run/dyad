@@ -10,8 +10,29 @@ import {
   addSubstratReleaseAgeExcludes,
   assertSubstratNodeVersion,
   getSubstratDevEnv,
+  isSubstratApiFailure,
   parseSubstratReadyUrl,
 } from "./runtime";
+
+describe("isSubstratApiFailure", () => {
+  it("spots concurrently reporting the API's failure", () => {
+    expect(
+      isSubstratApiFailure("[api] pnpm run server exited with code 1\n"),
+    ).toBe(true);
+  });
+
+  it("ignores a clean exit and the issuer", () => {
+    expect(isSubstratApiFailure("pnpm run server exited with code 0")).toBe(
+      false,
+    );
+    expect(isSubstratApiFailure("pnpm run issuer exited with code 1")).toBe(
+      false,
+    );
+    expect(isSubstratApiFailure("[api] error: substrat serve refused: …")).toBe(
+      false,
+    );
+  });
+});
 
 describe("parseSubstratReadyUrl", () => {
   it("reads the API port from substrat serve's ready line", () => {

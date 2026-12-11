@@ -58,6 +58,17 @@ export function parseSubstratReadyUrl(message: string): string | undefined {
   return match ? `http://localhost:${match[1]}` : undefined;
 }
 
+/**
+ * The scaffold's dev script runs the API beside the dev issuer under
+ * `concurrently`, which keeps the issuer up when the API exits. The dev
+ * process then never closes, and the preview waits for an API that is gone
+ * until it times out. This spots `concurrently` reporting the API's failure,
+ * e.g. `substrat serve` refusing a stale worker entry.
+ */
+export function isSubstratApiFailure(message: string): boolean {
+  return /\bpnpm run server exited with code (?!0\b)\d+/.test(message);
+}
+
 function isTopLevelKeyLine(line: string): boolean {
   return /^[A-Za-z_"'][^:]*:/.test(line);
 }
