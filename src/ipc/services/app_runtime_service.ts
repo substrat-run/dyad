@@ -32,7 +32,11 @@ import {
   type NeonPreviewTarget,
 } from "./neon_preview_domain_service";
 
-import { getAppPort, getAppProxyPort } from "../../../shared/ports";
+import {
+  getAppIssuerPort,
+  getAppPort,
+  getAppProxyPort,
+} from "../../../shared/ports";
 import {
   isWorkspaceRuntimeId,
   workspaceIdFromRuntimeId,
@@ -114,6 +118,14 @@ import {
   signalPrefersPnpm,
 } from "@/ipc/utils/package_manager_selection";
 
+import type { AppType } from "@/shared/templates";
+import {
+  assertSubstratNodeVersion,
+  ensureSubstratPnpmWorkspace,
+  getSubstratDevEnv,
+  parseSubstratReadyUrl,
+} from "@/substrat/runtime";
+
 const logger = log.scope("app_runtime_service");
 const pnpmVersionMigrationNotifiedAppIds = new Set<number>();
 
@@ -180,12 +192,15 @@ function getPnpmRunCommand(): string {
 
 function buildPnpmInstallAndRunCommand(input: {
   promotedPackages: string[];
-  port: number;
+  /** Omitted for apps whose dev script reads its ports from the environment. */
+  port?: number;
 }): string {
   return [
     getPnpmInstallCommand(),
     getBestEffortPnpmRebuildCommand(input.promotedPackages),
-    `${getPnpmRunCommand()} --port ${input.port}`,
+    input.port === undefined
+      ? getPnpmRunCommand()
+      : `${getPnpmRunCommand()} --port ${input.port}`,
   ]
     .filter(Boolean)
     .join(" && ");
@@ -268,6 +283,7 @@ async function getCommand({
   runtimeMode,
   appId,
   appPath,
+  appType,
   installCommand,
   startCommand,
   onPnpmMinimumReleaseAgeWarning,
@@ -275,6 +291,7 @@ async function getCommand({
   runtimeMode: RuntimeMode2;
   appId: number;
   appPath: string;
+  appType?: AppType | null;
   installCommand?: string | null;
   startCommand?: string | null;
   onPnpmMinimumReleaseAgeWarning?: (message: string) => void;
@@ -285,6 +302,16 @@ async function getCommand({
       command: `${installCommand!.trim()} && ${startCommand!.trim()}`,
       isCustom: true,
       packageManager: null,
+    };
+  }
+
+  if (appType === "substrat") {
+    // Substrat projects are pnpm workspaces (`packageManager: pnpm@…`).
+    const { promotedPackages } = await ensureSubstratPnpmWorkspace(appPath);
+    return {
+      command: buildPnpmInstallAndRunCommand({ promotedPackages }),
+      isCustom: false,
+      packageManager: "pnpm",
     };
   }
 
@@ -399,6 +426,7 @@ export async function executeApp({
   appId,
   output,
   isNeon,
+  appType,
   installCommand,
   startCommand,
   invocationRef,
@@ -409,19 +437,32 @@ export async function executeApp({
   appId: number;
   output: AppRuntimeOutput;
   isNeon: boolean;
+  appType?: AppType | null;
   installCommand?: string | null;
   startCommand?: string | null;
   invocationRef?: AppRunInvocationRef;
 }): Promise<void> {
   const settings = readSettings();
+  const isSubstrat = appType === "substrat";
   const previewAuthOptions: PreviewAuthOptions = {
-    hostname: previewHostnameFor(appId, settings.enableAppPreviewDomains),
+    // Substrat's dev issuer only redirects back to loopback origins, and an
+    // `app-N.localhost` preview domain is not one it accepts.
+    hostname: isSubstrat
+      ? "localhost"
+      : previewHostnameFor(appId, settings.enableAppPreviewDomains),
     isNeon,
     neonAuthTarget,
     signal: previewAbortSignal,
   };
   previewAbortSignal?.throwIfAborted();
   const runtimeMode = settings.runtimeMode2 ?? "host";
+
+  if (isSubstrat && runtimeMode !== "host") {
+    throw new DyadError(
+      "Substrat apps run on this computer for now. Switch the runtime to Host in Settings to preview this app.",
+      DyadErrorKind.Precondition,
+    );
+  }
 
   if (runtimeMode === "docker") {
     await executeAppInDocker({
@@ -457,6 +498,7 @@ export async function executeApp({
       appId,
       output,
       isNeon,
+      appType,
       installCommand,
       startCommand,
       invocationRef,
@@ -845,6 +887,8 @@ export async function ensureProxyForRunningApp({
           mode === "cloud" && proxyAuthToken
             ? { Authorization: "Bearer " + proxyAuthToken }
             : undefined,
+        preserveHost: appInfo.substrat,
+        substratLanding: appInfo.substrat,
       });
       if (!current()) {
         return;
@@ -905,6 +949,7 @@ async function executeAppLocalNode({
   appId,
   output,
   isNeon,
+  appType,
   installCommand,
   startCommand,
   invocationRef,
@@ -915,15 +960,18 @@ async function executeAppLocalNode({
   appId: number;
   output: AppRuntimeOutput;
   isNeon: boolean;
+  appType?: AppType | null;
   installCommand?: string | null;
   startCommand?: string | null;
   invocationRef?: AppRunInvocationRef;
   ignoredBuildsSelfHealAttempted?: boolean;
 }): Promise<void> {
+  const isSubstrat = appType === "substrat";
   const command = await getCommand({
     runtimeMode: "host",
     appId,
     appPath,
+    appType,
     installCommand,
     startCommand,
     onPnpmMinimumReleaseAgeWarning: (message) =>
@@ -932,6 +980,17 @@ async function executeAppLocalNode({
   let env = { ...process.env };
   if (!command.isCustom && command.packageManager === "pnpm") {
     env = getPackageManagerCommandEnv();
+  }
+  if (isSubstrat) {
+    const issuerPort = getAppIssuerPort(appId);
+    // The issuer outlives a crashed run as an orphan often enough that a
+    // stale one would hold the port and fail the next start.
+    await killProcessOnPort(issuerPort);
+    env = {
+      ...env,
+      ...getSubstratDevEnv({ apiPort: getAppPort(appId), issuerPort }),
+    };
+    await assertSubstratNodeVersion({ cwd: appPath, env });
   }
 
   const spawnedProcess = spawn(command.command, [], {
@@ -989,6 +1048,7 @@ Details: ${details || "n/a"}
     proxyAbortController: new AbortController(),
     previewAbortSignal: previewAuthOptions.signal,
     previewHostname: previewAuthOptions.hostname,
+    substrat: isSubstrat || undefined,
     process: spawnedProcess,
     processId: currentProcessId,
     invocationRef,
@@ -1005,6 +1065,7 @@ Details: ${details || "n/a"}
     isNeon,
     output,
     invocationRef,
+    parseReadyUrl: isSubstrat ? parseSubstratReadyUrl : undefined,
     onPnpmIgnoredBuildsFailure:
       command.isCustom && !ignoredBuildsSelfHealAttempted
         ? async (processOutput) => {
@@ -1031,6 +1092,7 @@ Details: ${details || "n/a"}
               appId,
               output,
               isNeon,
+              appType,
               installCommand,
               startCommand,
               invocationRef,
@@ -1129,6 +1191,10 @@ async function recordIgnoredBuildsAfterInstall(appPath: string): Promise<void> {
   }
 }
 
+function parseDevServerUrl(message: string): string | undefined {
+  return message.match(/(https?:\/\/localhost:\d+\/?)/)?.[1];
+}
+
 function listenToProcess({
   process: spawnedProcess,
   appId,
@@ -1136,6 +1202,7 @@ function listenToProcess({
   isNeon,
   output,
   invocationRef,
+  parseReadyUrl = parseDevServerUrl,
   onPnpmIgnoredBuildsFailure,
 }: {
   process: ChildProcess;
@@ -1144,6 +1211,8 @@ function listenToProcess({
   isNeon: boolean;
   output: AppRuntimeOutput;
   invocationRef?: AppRunInvocationRef;
+  /** Finds the URL to proxy in a chunk of dev-server output. */
+  parseReadyUrl?: (message: string) => string | undefined;
   onPnpmIgnoredBuildsFailure?: (output: string) => Promise<boolean>;
 }) {
   // Rolling tail, kept only while a self-heal callback could still use it:
@@ -1214,9 +1283,8 @@ function listenToProcess({
         appId,
       });
 
-      const urlMatch = message.match(/(https?:\/\/localhost:\d+\/?)/);
-      if (urlMatch) {
-        const originalUrl = urlMatch[1];
+      const originalUrl = parseReadyUrl(message);
+      if (originalUrl) {
         // The dev-server URL appearing means the install phase completed
         // successfully — the one point in the `install && dev` chain where
         // ignored builds can be read and recorded.
@@ -1888,6 +1956,7 @@ interface RuntimeAppRecord {
   neonProjectId: string | null;
   installCommand: string | null;
   startCommand: string | null;
+  appType?: AppType | null;
 }
 
 export interface AppRuntimeServiceDependencies {
@@ -1908,6 +1977,7 @@ export interface AppRuntimeServiceDependencies {
     appId: number;
     output: AppRuntimeOutput;
     isNeon: boolean;
+    appType?: AppType | null;
     installCommand?: string | null;
     startCommand?: string | null;
     invocationRef?: AppRunInvocationRef;
@@ -2366,6 +2436,7 @@ export class AppRuntimeService {
       appId: options.appId,
       output: options.output,
       isNeon: !!app.neonProjectId,
+      appType: app.appType,
       installCommand: app.installCommand,
       startCommand: app.startCommand,
       invocationRef: options.invocationRef,

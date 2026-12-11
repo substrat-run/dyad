@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   E2E_TEST_SERVER_PORT_RANGE,
   E2E_TEST_SERVER_PORT_START,
+  getAppIssuerPort,
   getAppPort,
   getAppProxyPort,
   getProxyFallbackPortStart,
@@ -132,5 +133,45 @@ describe("ports", () => {
         process.env.DYAD_E2E_PORT_BLOCK_INDEX = previous;
       }
     }
+  });
+
+  describe("Substrat issuer ports", () => {
+    const issuerBase = E2E_TEST_SERVER_PORT_START + E2E_TEST_SERVER_PORT_RANGE;
+
+    it("sit above the E2E test-server band and are reserved", () => {
+      expect(getAppIssuerPort(0)).toBe(issuerBase);
+      expect(getAppIssuerPort(999)).toBe(issuerBase + 999);
+      expect(getAppIssuerPort(1_000)).toBe(issuerBase);
+      expect(getAppIssuerPort(-7)).toBe(issuerBase + 7);
+      for (const appId of [0, 1, 999]) {
+        expect(isReservedDyadPort(getAppIssuerPort(appId))).toBe(true);
+        expect(getAppIssuerPort(appId)).not.toBe(getAppPort(appId));
+        expect(getAppIssuerPort(appId)).not.toBe(getAppProxyPort(appId));
+      }
+    });
+
+    it("give workspaces their own slots, apart from the apps'", () => {
+      const port = getAppIssuerPort(workspaceRuntimeId(3));
+      expect(port).toBe(issuerBase + 1_000 + 3);
+      expect(isReservedDyadPort(port)).toBe(true);
+    });
+
+    it("keep parallel E2E shards apart", () => {
+      const previous = process.env.DYAD_E2E_PORT_BLOCK_INDEX;
+      try {
+        process.env.DYAD_E2E_PORT_BLOCK_INDEX = "0";
+        const shard0 = getAppIssuerPort(1);
+        process.env.DYAD_E2E_PORT_BLOCK_INDEX = "1";
+        const shard1 = getAppIssuerPort(1);
+        expect(shard0).toBe(issuerBase + 1);
+        expect(shard1).toBe(issuerBase + 50 + 1);
+      } finally {
+        if (previous === undefined) {
+          delete process.env.DYAD_E2E_PORT_BLOCK_INDEX;
+        } else {
+          process.env.DYAD_E2E_PORT_BLOCK_INDEX = previous;
+        }
+      }
+    });
   });
 });
