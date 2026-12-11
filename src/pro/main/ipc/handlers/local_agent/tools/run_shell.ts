@@ -14,6 +14,7 @@ import {
   type WorkspaceScopedOperationRequest,
 } from "@/ipc/services/workspace_coordination";
 import { reviewShellCommand } from "../shell_review";
+import { substratApprovalRefusal } from "@/substrat/approval_guard";
 import {
   runShellProcess,
   maxShellCommandLength,
@@ -94,6 +95,10 @@ export const runShellTool: ToolDefinition<z.infer<typeof schema>> = {
       return blocked("The shell experiment or Pro Host access is disabled.");
     if (ctx.abortSignal?.aborted)
       return JSON.stringify({ status: "cancelled" });
+    // Deterministic, before the model-based review: a Substrat approval is
+    // the user's to give, whatever the review would have decided.
+    const approvalRefusal = substratApprovalRefusal(args.command);
+    if (approvalRefusal) return blocked(approvalRefusal);
     present("reviewing", "Checking command safety…");
     let decision = await reviewShellCommand(
       args.command,

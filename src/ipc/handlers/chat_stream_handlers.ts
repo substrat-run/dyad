@@ -2489,7 +2489,9 @@ ${componentSnippet}
           );
         }
 
-        const aiRules = await readAiRules(turnAppPath);
+        const aiRules = await readAiRules(turnAppPath, {
+          appType: updatedChat.app.appType,
+        });
 
         // Get theme prompt for the app (null themeId means "no theme")
         const themePrompt = await getThemePromptById(updatedChat.app.themeId);
@@ -2738,7 +2740,9 @@ ${componentSnippet}
           // In local agent mode, we will suggest integrations as part of the add-integration tool
           !willUseLocalAgentStream &&
           // If in security review mode, we don't need to mention integrations are available.
-          !isSecurityReviewIntent
+          !isSecurityReviewIntent &&
+          // Substrat apps keep their data in the app; no database to suggest.
+          !updatedChat.app.appType
         ) {
           systemPrompt += "\n\n" + SUPABASE_NOT_AVAILABLE_SYSTEM_PROMPT;
         }

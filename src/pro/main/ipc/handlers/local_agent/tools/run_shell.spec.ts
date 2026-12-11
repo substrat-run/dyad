@@ -74,6 +74,23 @@ describe("reviewed shell execution", () => {
     ).rejects.toThrow();
     expect(mocks.track).not.toHaveBeenCalled();
   });
+  it("refuses a Substrat approval before review or consent", async () => {
+    const result = JSON.parse(
+      await runShellTool.execute(
+        {
+          command:
+            "pnpm exec substrat plan --approve 27d2a52cfc3e --by me --why ok",
+          description: "approve the design",
+        },
+        ctx,
+      ),
+    );
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("--approve is the user's approval");
+    expect(mocks.review).not.toHaveBeenCalled();
+    expect(ctx.requireConsent).not.toHaveBeenCalled();
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
   it("executes approved commands and reconciles file changes", async () => {
     const result = JSON.parse(
       await runShellTool.execute(

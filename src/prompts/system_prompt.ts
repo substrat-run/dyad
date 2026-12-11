@@ -1,3 +1,5 @@
+import type { AppType } from "@/shared/templates";
+import { readSubstratAiRules } from "@/substrat/prompt";
 import path from "node:path";
 import fs from "node:fs";
 import log from "electron-log";
@@ -928,7 +930,13 @@ export const getSystemPromptForChatMode = ({
   return buildPrompt + (enableTurboEditsV2 ? TURBO_EDITS_V2_SYSTEM_PROMPT : "");
 };
 
-export const readAiRules = async (dyadAppPath: string) => {
+export const readAiRules = async (
+  dyadAppPath: string,
+  options: { appType?: AppType | null } = {},
+) => {
+  if (options.appType === "substrat") {
+    return readSubstratAiRules(dyadAppPath);
+  }
   const aiRulesPath = path.join(dyadAppPath, "AI_RULES.md");
   try {
     const aiRules = await fs.promises.readFile(aiRulesPath, "utf8");
