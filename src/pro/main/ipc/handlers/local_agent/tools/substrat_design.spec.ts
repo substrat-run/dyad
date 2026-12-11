@@ -15,11 +15,8 @@ vi.mock("@/ipc/utils/cloud_sandbox_provider", async (importOriginal) => ({
   queueCloudSandboxSnapshotSync: vi.fn(),
 }));
 
-import {
-  substratPlanTool,
-  withoutApproveCommand,
-  writeSubstratSpecTool,
-} from "./substrat_design";
+import { substratPlanTool, writeSubstratSpecTool } from "./substrat_design";
+import { withoutApproveCommand } from "@/substrat/spec";
 import { TOOL_DEFINITIONS, shouldIncludeTool } from "../tool_definitions";
 
 const CONCEPT = `# Loan desk

@@ -72,6 +72,7 @@ export const ChatTabPresentationStateSchema = z.object({
     "security",
     "tests",
     "plan",
+    "spec",
   ]),
   isPreviewOpen: z.boolean(),
   isChatPanelHidden: z.boolean(),

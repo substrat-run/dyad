@@ -780,6 +780,11 @@ export class ChatStreamRemoteManager {
       this.runtimeDeps?.queryClient.invalidateQueries({
         queryKey: queryKeys.uncommittedFiles.byApp({ appId: targetAppId }),
       });
+      // A turn in a Substrat app may have changed its model: the Spec tab
+      // shows the new delta, and its approve button binds to the new digest.
+      this.runtimeDeps?.queryClient.invalidateQueries({
+        queryKey: queryKeys.substrat.spec({ appId: targetAppId }),
+      });
     }
     for (const warningMessage of completion.warningMessages ?? []) {
       if (warningMessage.startsWith(PNPM_MINIMUM_RELEASE_AGE_WARNING_PREFIX)) {

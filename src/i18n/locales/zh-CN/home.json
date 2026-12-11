@@ -277,6 +277,7 @@
     "security": "安全",
     "publish": "发布",
     "tests": "测试",
+    "spec": "规格",
     "testQueued": "排队中",
     "testRunsQueued_one": "{{count}} 次运行排队中",
     "testRunsQueued_other": "{{count}} 次运行排队中",
@@ -944,5 +945,33 @@
     "neonPending": "正在后台向 Neon 注册此应用的预览地址。注册完成前，OAuth 登录和身份验证重定向可能无法正常工作。",
     "supabasePending": "正在后台向 Supabase 注册此应用的预览重定向 URL。注册完成前，身份验证重定向可能无法正常工作。",
     "retry": "重启并重试"
+  },
+  "substratSpec": {
+    "title": "设计",
+    "phaseDesign": "设计阶段",
+    "phaseBuild": "构建阶段",
+    "refresh": "刷新",
+    "loading": "正在检查设计…",
+    "loadError": "无法读取设计。",
+    "tabs": {
+      "concept": "概念",
+      "model": "模型",
+      "permissions": "权限",
+      "api": "API",
+      "delta": "变更"
+    },
+    "missing": "尚未编写。",
+    "modelUnavailable": "设计通过检查后即可显示模型。",
+    "planFailed": "{{step}} 失败。请让 AI 修复模型。",
+    "nothingToApprove": "没有需要批准的内容：这就是您上次批准的设计。",
+    "deltaSummary": "变更 {{digest}} · 影响 {{bump}}",
+    "approveTitle": "批准此设计",
+    "approveHelp": "您的批准会写入 spec/concept.md 的决策日志。之后 AI 就可以开始构建。",
+    "approverLabel": "您的姓名",
+    "reasonLabel": "批准理由",
+    "reasonPlaceholder": "用您自己的话说明",
+    "approve": "批准设计",
+    "approving": "正在批准…",
+    "approved": "设计已批准。请让 AI 开始构建。"
   }
 }
