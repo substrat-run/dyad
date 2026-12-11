@@ -125,7 +125,9 @@ export function registerTokenCountHandlers() {
       const appBlueprintQuestionnaireCompleted =
         await chatHasCompletedAppBlueprintQuestionnaire(chat.id);
       let systemPrompt = constructSystemPrompt({
-        aiRules: await readAiRules(getDyadAppPath(chat.app.path)),
+        aiRules: await readAiRules(getDyadAppPath(chat.app.path), {
+          appType: chat.app.appType,
+        }),
         chatMode: selectedChatMode === "ask" ? "local-agent" : selectedChatMode,
         enableTurboEditsV2: isTurboEditsV2Enabled(settings),
         themePrompt,
@@ -200,8 +202,9 @@ export function registerTokenCountHandlers() {
           }));
       } else if (rootDatabasePromptState === "neon-disconnected") {
         systemPrompt += "\n\n" + NEON_DISCONNECTED_SYSTEM_PROMPT;
-      } else if (!willUseLocalAgentStream) {
-        // Neon projects don't need Supabase (already handled above).
+      } else if (!willUseLocalAgentStream && !chat.app.appType) {
+        // Neon projects don't need Supabase (already handled above), and
+        // Substrat apps keep their data in the app.
         systemPrompt += "\n\n" + SUPABASE_NOT_AVAILABLE_SYSTEM_PROMPT;
       }
 

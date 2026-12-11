@@ -24,7 +24,10 @@ export const addIntegrationTool: ToolDefinition<
   inputSchema: addIntegrationSchema,
   defaultConsent: "always",
   modifiesState: true,
-  isEnabled: (ctx) => !ctx.supabaseProjectId && !ctx.neonProjectId,
+  // Substrat apps keep their data in the app itself; a database provider
+  // has no place in them.
+  isEnabled: (ctx) =>
+    !ctx.appType && !ctx.supabaseProjectId && !ctx.neonProjectId,
 
   getConsentPreview: () => "Add database integration",
 

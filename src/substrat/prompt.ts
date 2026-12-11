@@ -1,0 +1,69 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import log from "electron-log";
+import { SUBSTRAT_APPROVED_REF } from "./refs";
+
+const logger = log.scope("substrat_prompt");
+
+/**
+ * Used only when a Substrat project has neither `AI_RULES.md` nor the
+ * `AGENTS.md` its scaffold writes. The project's own file is pinned to the
+ * kernel it installs, so it always wins over anything Dyad could ship.
+ */
+export const SUBSTRAT_FALLBACK_RULES = `# Building on Substrat
+
+This project is a Substrat app: a multi-tenant business app on the Substrat
+kernel. Tenancy, permissions, events and audit come from the kernel; the app
+owns its vocabulary, roles and screens.
+
+- The model is in \`src/entities.ts\` and \`src/operations.ts\`. Generated
+  files (\`model.json\`, \`PERMISSIONS.md\`, \`src/worker.generated.ts\` and the
+  generated regions of \`spec/concept.md\`) are written by \`substrat surface\`;
+  never edit them by hand.
+- Read a published module's real surface from
+  \`node_modules/@substrat-run/*/dist/index.d.ts\`; never guess at it.`;
+
+/** How Dyad runs the app, and what the agent must leave to the user. */
+export const SUBSTRAT_IN_DYAD_RULES = `# Working on this Substrat app in Dyad
+
+- Dyad runs the app with \`pnpm run dev\`: a local sign-in issuer with test
+  personas, and the app's API. Both run on this computer, with no account or
+  network needed. The preview shows the app's \`/\`; until the app serves a
+  page there, Dyad shows its own landing page in its place.
+- The app's data lives in \`.data/\`. It is not part of the code: don't commit
+  it, and don't delete it unless the user asks.
+- Don't add Supabase, Neon or any other database. Every tenant already has its
+  own database in Substrat.
+- Changes to the model (entities, operations, roles, permissions, lifecycles)
+  pass the design gate. After changing the model, run
+  \`pnpm exec substrat surface\`, then
+  \`pnpm exec substrat plan --base ${SUBSTRAT_APPROVED_REF}\`, and show the user
+  the delta it prints.
+- Never run \`substrat plan --approve\` or pass any \`--ack-*\` flag. Approving a
+  design or acknowledging a migration is the user's decision, and Dyad refuses
+  these commands from the agent.
+- Don't run \`substrat login\`, \`substrat push\` or other deploy commands.`;
+
+async function readOptional(filePath: string): Promise<string | null> {
+  try {
+    return await fs.readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      logger.warn(`Couldn't read ${filePath}: ${error}`);
+    }
+    return null;
+  }
+}
+
+/**
+ * The rules for a Substrat app: the user's own `AI_RULES.md` if they wrote
+ * one, else the project's `AGENTS.md`, followed by how Dyad runs the app.
+ * Never Dyad's React rules, which describe a different kind of app.
+ */
+export async function readSubstratAiRules(appPath: string): Promise<string> {
+  const projectRules =
+    (await readOptional(path.join(appPath, "AI_RULES.md"))) ??
+    (await readOptional(path.join(appPath, "AGENTS.md"))) ??
+    SUBSTRAT_FALLBACK_RULES;
+  return `${projectRules.trimEnd()}\n\n${SUBSTRAT_IN_DYAD_RULES}\n`;
+}
