@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   refetch: vi.fn(),
   streamMessage: vi.fn(),
+  restartApp: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -19,6 +20,9 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/atoms/appAtoms", () => ({ selectedAppIdAtom: Symbol("app-id") }));
 vi.mock("@/atoms/chatAtoms", () => ({ selectedChatIdAtom: Symbol("chat-id") }));
 vi.mock("jotai", () => ({ useAtomValue: () => 3 }));
+vi.mock("@/hooks/useRunApp", () => ({
+  useRunApp: () => ({ restartApp: mocks.restartApp }),
+}));
 vi.mock("@/hooks/useStreamChat", () => ({
   useStreamChat: () => ({ streamMessage: mocks.streamMessage }),
 }));
@@ -157,6 +161,7 @@ describe("SubstratSpecPanel", () => {
       problems: [],
     };
     onSuccess(result);
+    expect(mocks.restartApp).toHaveBeenCalledWith({ appId: 3 });
     expect(mocks.streamMessage).toHaveBeenCalledWith({
       prompt: substratApprovedPrompt(result),
       chatId: 3,

@@ -95,6 +95,10 @@ describe("readSubstratAiRules in the design phase", () => {
     }
   });
 
+  it("keeps an older app's build out of node_modules too", () => {
+    expect(SUBSTRAT_BUILD_PHASE_RULES).toContain("Don't search `node_modules`");
+  });
+
   it("tells the build to rewire the entry when the reference model goes", () => {
     expect(SUBSTRAT_BUILD_PHASE_RULES).toContain("`substrat.entry`");
     expect(SUBSTRAT_BUILD_PHASE_RULES).toContain("`ownerRole`");
@@ -131,11 +135,17 @@ describe("readSubstratAiRules in the design phase", () => {
       expect(SUBSTRAT_STARTER_DESIGN_RULES).not.toMatch(/bike/i);
     });
 
-    it("builds the page first, with the generated client and no tests", async () => {
+    it("says the page already works and builds only what's beyond it", async () => {
       const rules = await readSubstratAiRules(appPath, { phase: "build" });
       expect(rules).toContain(SUBSTRAT_STARTER_BUILD_PHASE_RULES);
       expect(rules).not.toContain(SUBSTRAT_BUILD_PHASE_RULES);
       expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain("`createClient()`");
+      expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain(
+        "the app's page already works",
+      );
+      expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain(
+        "`app/src/screens.generated.tsx`",
+      );
       expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain(
         "Don't write tests now",
       );

@@ -5,7 +5,17 @@ import log from "electron-log";
 import { gitAddAll, gitCommit, execGit } from "@/ipc/utils/git_utils";
 import { spawnStreaming } from "@/ipc/utils/spawn_streaming";
 import { getSubstratCliEnv, runSubstratCli } from "./cli";
-import { SUBSTRAT_STARTER_CLIENT_CONFIG } from "./starter";
+import {
+  DESCRIBE_MODEL_SCRIPT,
+  renderGeneratedScreens,
+  screensOf,
+  type ModelDescription,
+} from "./screens";
+import {
+  SUBSTRAT_STARTER_CLIENT_CONFIG,
+  SUBSTRAT_STARTER_FILES,
+  isSubstratStarterProject,
+} from "./starter";
 
 const logger = log.scope("substrat_generate");
 
@@ -204,9 +214,101 @@ async function ensureClientConfig(appPath: string): Promise<boolean> {
   return true;
 }
 
+const SCREENS_FILE = "app/src/screens.generated.tsx";
+const CRUD_FILE = "app/src/crud.tsx";
+
+/** Reads the model's entities and operations as `screensOf` needs them. */
+async function describeModel(
+  appPath: string,
+  signal?: AbortSignal,
+): Promise<ModelDescription | { error: string }> {
+  const pushModule = path.join(
+    appPath,
+    "node_modules/@substrat-run/cli/dist/push.js",
+  );
+  const emitModule = path.join(
+    appPath,
+    "node_modules/@substrat-run/model-emit/dist/index.js",
+  );
+  const pkg = JSON.parse(
+    await fs.readFile(path.join(appPath, "package.json"), "utf8"),
+  ) as {
+    substrat?: { client?: { entities?: unknown; operations?: unknown } };
+  };
+  const client = pkg.substrat?.client;
+  const entities =
+    typeof client?.entities === "string" ? client.entities : "appEntities";
+  const operations = Array.isArray(client?.operations)
+    ? client.operations
+    : typeof client?.operations === "string"
+      ? [client.operations]
+      : ["appOperations"];
+  const run = await spawnStreaming({
+    command: "node",
+    args: [
+      "--input-type=module",
+      "-e",
+      DESCRIBE_MODEL_SCRIPT,
+      pathToFileURL(pushModule).href,
+      pathToFileURL(emitModule).href,
+      entities,
+      JSON.stringify(operations),
+    ],
+    cwd: appPath,
+    env: getSubstratCliEnv(),
+    signal,
+    timeoutMs: SCRIPT_TIMEOUT_MS,
+  });
+  if (run.code !== 0) {
+    return { error: run.stderr.slice(-OUTPUT_CHARS).trim() };
+  }
+  try {
+    return JSON.parse(run.stdout) as ModelDescription;
+  } catch {
+    return { error: `unreadable output: ${run.stdout.slice(0, OUTPUT_CHARS)}` };
+  }
+}
+
+/**
+ * A screen for each entity with a derived list, so the app has a working page
+ * the moment its design is approved, before the agent writes anything.
+ */
+async function generateScreens(
+  appPath: string,
+  result: SubstratGenerateResult,
+  signal?: AbortSignal,
+): Promise<void> {
+  const model = await describeModel(appPath, signal);
+  if ("error" in model) {
+    result.problems.push(
+      `Dyad couldn't read the model to generate the screens (${model.error}). Build them in \`app/src/screens.tsx\`.`,
+    );
+    return;
+  }
+  const screens = screensOf(model);
+  const crud = path.join(appPath, CRUD_FILE);
+  if (!(await exists(crud))) {
+    await fs.writeFile(crud, SUBSTRAT_STARTER_FILES[CRUD_FILE]);
+  }
+  await fs.writeFile(
+    path.join(appPath, SCREENS_FILE),
+    renderGeneratedScreens(screens),
+  );
+  if (screens.length > 0) {
+    result.generated.push(
+      `working screens for ${screens
+        .map((s) => s.title)
+        .join(
+          ", ",
+        )} (list, add, change, delete as the model derives them), in \`${SCREENS_FILE}\`, shown by \`app/src/screens.tsx\``,
+    );
+  }
+}
+
 /**
  * Everything an approved design determines and nobody needs to write: the
- * database migration, the worker entry and the screens' typed API client.
+ * database migration, the worker entry, the screens' typed API client and,
+ * in an app from Dyad's starter, working screens for the model.
  * Committed together, after the approval's own commit. A step that fails is
  * reported, not thrown: the approval stands, and the agent finishes the step.
  */
@@ -236,6 +338,9 @@ export async function generateFromApprovedDesign({
       result.generated.push(
         "the typed API client, `app/src/api.generated.ts` (`createClient()`)",
       );
+      if (await isSubstratStarterProject(appPath)) {
+        await generateScreens(appPath, result, signal);
+      }
     } else {
       result.problems.push(
         `\`substrat client\` failed, so the screens have no API client yet:\n\n${client.output}`,
@@ -248,7 +353,7 @@ export async function generateFromApprovedDesign({
   if (status.exitCode === 0 && status.stdout.trim()) {
     await gitCommit({
       path: appPath,
-      message: "Generate the migration, worker entry and API client",
+      message: "Generate the migration, worker entry, API client and screens",
     });
   }
   logger.info(

@@ -1,0 +1,326 @@
+import { useEffect, useState, type FormEvent } from 'react';
+
+/**
+ * Screens for listing, adding, changing and deleting an entity, driven by a description
+ * (`EntityScreenConfig`). Dyad writes the descriptions of this app's entities into
+ * `./screens.generated.tsx` from the approved model; a screen of your own can use these
+ * components with a description you write, or replace them.
+ */
+
+export type FieldKind = 'text' | 'longtext' | 'number' | 'boolean' | 'date' | 'datetime' | 'email' | 'select';
+
+export interface FieldConfig {
+  name: string;
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  nullable?: boolean;
+  options?: string[];
+}
+
+/** A row as the API returns it; only `id` is known to every entity. */
+type Row = { id: string };
+type Values = Record<string, unknown>;
+
+export interface Page {
+  entries: Row[];
+  next: string | null;
+}
+
+export interface EntityScreenConfig {
+  key: string;
+  title: string;
+  columns: FieldConfig[];
+  createFields?: FieldConfig[];
+  updateFields?: FieldConfig[];
+  list: () => Promise<Page>;
+  follow: (next: string) => Promise<Page>;
+  create?: (values: Values) => Promise<unknown>;
+  update?: (id: string, values: Values) => Promise<unknown>;
+  remove?: (id: string) => Promise<unknown>;
+}
+
+/** One tab per entity, or a welcome when the model has none yet. */
+export function EntityScreens({ screens }: { screens: EntityScreenConfig[] }) {
+  const [active, setActive] = useState(screens[0]?.key);
+  if (screens.length === 0) {
+    return <p className="muted">The app's screens appear here once its design is approved.</p>;
+  }
+  const screen = screens.find((s) => s.key === active) ?? screens[0];
+  return (
+    <section>
+      {screens.length > 1 ? (
+        <nav className="tabs">
+          {screens.map((s) => (
+            <button key={s.key} className={s.key === screen.key ? 'tab active' : 'tab'} onClick={() => setActive(s.key)}>
+              {s.title}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+      <EntityScreen key={screen.key} config={screen} />
+    </section>
+  );
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function EntityScreen({ config }: { config: EntityScreenConfig }) {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Row | null>(null);
+
+  async function reload() {
+    setLoading(true);
+    try {
+      const page = await config.list();
+      setRows(page.entries);
+      setNext(page.next);
+      setError(null);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void reload();
+  }, [config.key]);
+
+  async function more() {
+    if (!next) return;
+    try {
+      const page = await config.follow(next);
+      setRows((current) => [...current, ...page.entries]);
+      setNext(page.next);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  async function run(action: () => Promise<unknown>) {
+    try {
+      await action();
+      setAdding(false);
+      setEditing(null);
+      await reload();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  return (
+    <div>
+      <div className="heading">
+        <h1>{config.title}</h1>
+        {config.create && !adding ? (
+          <button className="primary" onClick={() => setAdding(true)}>
+            Add
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="error">{error}</p> : null}
+      {adding && config.create && config.createFields ? (
+        <EntityForm
+          fields={config.createFields}
+          submitLabel="Add"
+          onCancel={() => setAdding(false)}
+          onSubmit={(values) => run(() => config.create!(values))}
+        />
+      ) : null}
+      {loading ? (
+        <p className="muted">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="muted">Nothing here yet.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              {config.columns.map((c) => (
+                <th key={c.name}>{c.label}</th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) =>
+              editing?.id === row.id && config.update && config.updateFields ? (
+                <tr key={row.id}>
+                  <td colSpan={config.columns.length + 1}>
+                    <EntityForm
+                      fields={config.updateFields}
+                      initial={row}
+                      submitLabel="Save"
+                      onCancel={() => setEditing(null)}
+                      onSubmit={(values) => run(() => config.update!(row.id, values))}
+                    />
+                  </td>
+                </tr>
+              ) : (
+                <tr key={row.id}>
+                  {config.columns.map((c) => (
+                    <td key={c.name}>{show((row as Values)[c.name], c)}</td>
+                  ))}
+                  <td className="row-actions">
+                    {config.update ? <button onClick={() => setEditing(row)}>Edit</button> : null}
+                    {config.remove ? (
+                      <button
+                        onClick={() => {
+                          if (confirm('Delete this?')) void run(() => config.remove!(row.id));
+                        }}
+                      >
+                        Delete
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      )}
+      {next ? (
+        <p>
+          <button onClick={() => void more()}>Show more</button>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function show(value: unknown, field: FieldConfig): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (field.kind === 'boolean') return value ? 'Yes' : 'No';
+  if (field.kind === 'datetime' && typeof value === 'string') {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+function toInput(value: unknown, field: FieldConfig): string | boolean {
+  if (field.kind === 'boolean') return Boolean(value);
+  if (value === null || value === undefined) return '';
+  if (field.kind === 'datetime' && typeof value === 'string') return value.slice(0, 16);
+  return String(value);
+}
+
+function fromInput(raw: string | boolean, field: FieldConfig): unknown {
+  if (field.kind === 'boolean') return Boolean(raw);
+  const text = String(raw);
+  if (text === '') return field.nullable ? null : undefined;
+  if (field.kind === 'number') return Number(text);
+  if (field.kind === 'datetime') return new Date(text).toISOString();
+  return text;
+}
+
+export function EntityForm({
+  fields,
+  initial,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  fields: FieldConfig[];
+  initial?: Values;
+  submitLabel: string;
+  onSubmit: (values: Values) => Promise<void> | void;
+  onCancel: () => void;
+}) {
+  const [state, setState] = useState<Record<string, string | boolean>>(() =>
+    Object.fromEntries(fields.map((f) => [f.name, toInput(initial?.[f.name], f)])),
+  );
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const values: Values = {};
+    for (const f of fields) {
+      const value = fromInput(state[f.name], f);
+      if (value !== undefined) values[f.name] = value;
+    }
+    setBusy(true);
+    try {
+      await onSubmit(values);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      {fields.map((f) => (
+        <label key={f.name}>
+          <span>
+            {f.label}
+            {f.required ? ' *' : ''}
+          </span>
+          <FieldInput field={f} value={state[f.name]} onChange={(v) => setState((s) => ({ ...s, [f.name]: v }))} />
+        </label>
+      ))}
+      <div className="actions">
+        <button className="primary" type="submit" disabled={busy}>
+          {submitLabel}
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function FieldInput({
+  field,
+  value,
+  onChange,
+}: {
+  field: FieldConfig;
+  value: string | boolean;
+  onChange: (value: string | boolean) => void;
+}) {
+  if (field.kind === 'boolean') {
+    return <input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />;
+  }
+  if (field.kind === 'select') {
+    return (
+      <select value={String(value)} required={field.required} onChange={(e) => onChange(e.target.value)}>
+        <option value="">—</option>
+        {(field.options ?? []).map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (field.kind === 'longtext') {
+    return <textarea value={String(value)} required={field.required} onChange={(e) => onChange(e.target.value)} />;
+  }
+  const type =
+    field.kind === 'number'
+      ? 'number'
+      : field.kind === 'date'
+        ? 'date'
+        : field.kind === 'datetime'
+          ? 'datetime-local'
+          : field.kind === 'email'
+            ? 'email'
+            : 'text';
+  return (
+    <input
+      type={type}
+      step={field.kind === 'number' ? 'any' : undefined}
+      value={String(value)}
+      required={field.required}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
