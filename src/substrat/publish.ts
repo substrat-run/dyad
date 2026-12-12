@@ -10,6 +10,7 @@ import {
   type SubstratDomainResult,
   type SubstratHostname,
   type SubstratInstall,
+  type SubstratPublishChanges,
   type SubstratPublishResult,
   type SubstratPublishState,
   type SubstratReview,
@@ -17,6 +18,12 @@ import {
   type SubstratWorkspace,
 } from "@/ipc/types/substrat";
 import { runSubstratCli } from "./cli";
+import {
+  SUBSTRAT_PUBLISHED_REF,
+  SUBSTRAT_VERSION_ID,
+  SUBSTRAT_VERSION_REF_PREFIX,
+  substratVersionRef,
+} from "./refs";
 
 const logger = log.scope("substrat_publish");
 
@@ -687,6 +694,7 @@ export async function pushToSubstrat({
   workspace: string;
   signal?: AbortSignal;
 }): Promise<SubstratPublishResult> {
+  const head = await headCommit(appPath);
   const push = await runSubstratCli({
     appPath,
     args: ["push", "--promote", "prod", "--tenant", workspace],
@@ -696,13 +704,122 @@ export async function pushToSubstrat({
   const output = outputOf(push);
   logger.info(`substrat push exited ${push.code}`);
   const state = await readPublishState(appPath, signal);
-  if (push.code === 0) {
-    return { outcome: "published", output, state };
+  const outcome =
+    push.code === 0
+      ? "published"
+      : state.review && waitsForAPerson(output)
+        ? "waiting"
+        : "failed";
+  const pushed =
+    outcome === "published"
+      ? state.live?.versionId
+      : outcome === "waiting"
+        ? state.review?.versionId
+        : undefined;
+  if (head && pushed) await recordPushedVersion(appPath, pushed, head);
+  return { outcome, output, state };
+}
+
+async function headCommit(appPath: string): Promise<string | null> {
+  const head = await execGit(["rev-parse", "--verify", "HEAD"], appPath);
+  return head.exitCode === 0 ? head.stdout.trim() || null : null;
+}
+
+/**
+ * Remember the commit `versionId` was built from (once: a version is
+ * immutable), and that it is the version Dyad published last.
+ */
+async function recordPushedVersion(
+  appPath: string,
+  versionId: string,
+  commit: string,
+): Promise<void> {
+  if (!SUBSTRAT_VERSION_ID.test(versionId)) return;
+  const ref = substratVersionRef(versionId);
+  const existing = await execGit(
+    ["rev-parse", "--verify", "--quiet", ref],
+    appPath,
+  );
+  if (existing.exitCode !== 0 || !existing.stdout.trim()) {
+    // An empty old value: create the ref only if nothing else did meanwhile.
+    await execGit(["update-ref", ref, commit, ""], appPath);
   }
+  await execGit(["symbolic-ref", SUBSTRAT_PUBLISHED_REF, ref], appPath);
+}
+
+/** How many commits the Publish card lists. */
+const LISTED_COMMITS = 5;
+
+/**
+ * What the app has that `versionId` (else the version Dyad last published)
+ * doesn't: the commits since the one it was built from, and uncommitted
+ * edits. `known` is false for a version Dyad didn't publish.
+ */
+export async function readPublishChanges(
+  appPath: string,
+  versionId?: string,
+): Promise<SubstratPublishChanges> {
+  const unknown = (id: string | null): SubstratPublishChanges => ({
+    versionId: id,
+    known: false,
+    commits: [],
+    moreCommits: 0,
+    uncommitted: false,
+  });
+  let ref: string;
+  let id: string;
+  if (versionId) {
+    if (!SUBSTRAT_VERSION_ID.test(versionId)) return unknown(versionId);
+    ref = substratVersionRef(versionId);
+    id = versionId;
+  } else {
+    // The version Dyad published last.
+    const latest = await execGit(
+      ["symbolic-ref", "--quiet", SUBSTRAT_PUBLISHED_REF],
+      appPath,
+    );
+    ref = latest.exitCode === 0 ? latest.stdout.trim() : "";
+    id = ref.slice(SUBSTRAT_VERSION_REF_PREFIX.length);
+    if (!ref.startsWith(SUBSTRAT_VERSION_REF_PREFIX) || !id) {
+      return unknown(null);
+    }
+  }
+  const exists = await execGit(
+    ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`],
+    appPath,
+  );
+  if (exists.exitCode !== 0 || !exists.stdout.trim()) return unknown(id);
+
+  const [log, count, status] = await Promise.all([
+    execGit(
+      [
+        "log",
+        `--max-count=${LISTED_COMMITS}`,
+        "--format=%h%x09%s",
+        `${ref}..HEAD`,
+      ],
+      appPath,
+    ),
+    execGit(["rev-list", "--count", `${ref}..HEAD`], appPath),
+    execGit(["status", "--porcelain"], appPath),
+  ]);
+  const commits =
+    log.exitCode === 0
+      ? log.stdout
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => {
+            const tab = line.indexOf("\t");
+            return { hash: line.slice(0, tab), subject: line.slice(tab + 1) };
+          })
+      : [];
+  const total = count.exitCode === 0 ? Number(count.stdout.trim()) || 0 : 0;
   return {
-    outcome: state.review && waitsForAPerson(output) ? "waiting" : "failed",
-    output,
-    state,
+    versionId: id,
+    known: true,
+    commits,
+    moreCommits: Math.max(0, total - commits.length),
+    uncommitted: status.exitCode === 0 && status.stdout.trim() !== "",
   };
 }
 
