@@ -7,6 +7,9 @@ import {
   SUBSTRAT_BUILD_PHASE_RULES,
   SUBSTRAT_FALLBACK_RULES,
   SUBSTRAT_IN_DYAD_RULES,
+  SUBSTRAT_REFERENCE_DESIGN_RULES,
+  SUBSTRAT_STARTER_BUILD_PHASE_RULES,
+  SUBSTRAT_STARTER_DESIGN_RULES,
   readSubstratAiRules,
 } from "./prompt";
 import { SUBSTRAT_DESIGN_FALLBACK_STEPS } from "./design_prompt";
@@ -107,6 +110,45 @@ describe("readSubstratAiRules in the design phase", () => {
         SUBSTRAT_BUILD_PHASE_RULES,
       );
     }
+  });
+
+  describe("an app started from Dyad's starter", () => {
+    beforeEach(async () => {
+      await mkdir(path.join(appPath, "app", "src"), { recursive: true });
+      await writeFile(path.join(appPath, "app", "src", "screens.tsx"), "");
+    });
+
+    it("designs from scratch, deriving what it can, with a worked example", async () => {
+      const rules = await readSubstratAiRules(appPath, { phase: "design" });
+      expect(rules).toContain(SUBSTRAT_STARTER_DESIGN_RULES);
+      expect(rules).not.toContain(SUBSTRAT_REFERENCE_DESIGN_RULES);
+      expect(rules).toContain(SUBSTRAT_DESIGN_FALLBACK_STEPS);
+      expect(SUBSTRAT_STARTER_DESIGN_RULES).toContain("derive: 'create'");
+      expect(SUBSTRAT_STARTER_DESIGN_RULES).toContain(
+        "defineEntities({\n  note: {",
+      );
+      expect(SUBSTRAT_STARTER_DESIGN_RULES).toContain("'app/update-note': {");
+      expect(SUBSTRAT_STARTER_DESIGN_RULES).not.toMatch(/bike/i);
+    });
+
+    it("builds the page first, with the generated client and no tests", async () => {
+      const rules = await readSubstratAiRules(appPath, { phase: "build" });
+      expect(rules).toContain(SUBSTRAT_STARTER_BUILD_PHASE_RULES);
+      expect(rules).not.toContain(SUBSTRAT_BUILD_PHASE_RULES);
+      expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain("`createClient()`");
+      expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain(
+        "Don't write tests now",
+      );
+      expect(SUBSTRAT_STARTER_BUILD_PHASE_RULES).toContain(
+        "Don't search `node_modules`",
+      );
+    });
+  });
+
+  it("reshapes the reference vertical in an app scaffolded with it", async () => {
+    const rules = await readSubstratAiRules(appPath, { phase: "design" });
+    expect(rules).toContain(SUBSTRAT_REFERENCE_DESIGN_RULES);
+    expect(rules).not.toContain(SUBSTRAT_STARTER_DESIGN_RULES);
   });
 
   it("reaches readAiRules", async () => {

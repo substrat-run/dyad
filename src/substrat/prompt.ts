@@ -3,6 +3,9 @@ import path from "node:path";
 import log from "electron-log";
 import type { SubstratPhase } from "@/shared/templates";
 import { formatSubstratDesignSteps } from "./design_prompt";
+import { isSubstratStarterProject } from "./starter";
+import exampleEntitiesTs from "./starter/example-entities.ts.txt?raw";
+import exampleOperationsTs from "./starter/example-operations.ts.txt?raw";
 
 const logger = log.scope("substrat_prompt");
 
@@ -29,8 +32,8 @@ export const SUBSTRAT_IN_DYAD_RULES = `# Working on this Substrat app in Dyad
 
 - Dyad runs the app with \`pnpm run dev\`: a local sign-in issuer with test
   personas, and the app's API. Both run on this computer, with no account or
-  network needed. The preview shows the app's \`/\`; until the app serves a
-  page there, Dyad shows its own landing page in its place.
+  network needed. The preview shows the app's \`/\`: its screens, when the
+  app serves them there, and otherwise Dyad's own landing page.
 - The app's data lives in \`.data/\`. It is not part of the code: don't commit
   it, and don't delete it unless the user asks.
 - Don't add Supabase, Neon or any other database. Every tenant already has its
@@ -43,6 +46,91 @@ export const SUBSTRAT_IN_DYAD_RULES = `# Working on this Substrat app in Dyad
   design or acknowledging a migration is the user's decision, and Dyad refuses
   these commands from the agent.
 - Don't run \`substrat login\`, \`substrat push\` or other deploy commands.`;
+
+/** The design phase of an app started from Dyad's empty starter. */
+export const SUBSTRAT_STARTER_DESIGN_RULES = `# Designing this app's model
+
+- The app was started from Dyad's empty starter: one module (\`app\`), one
+  permission (\`app:use\`, in \`APP_PERMISSIONS\` and \`PERMISSION_DESCRIPTIONS\`
+  in \`src/operations.ts\`), one role (\`owner\`, in \`src/provision.ts\`) and no
+  entities. There is no reference vertical to reshape: declare the user's
+  model from scratch.
+- Declare the entities in \`src/entities.ts\` (\`appEntities\`) and the
+  operations in \`src/operations.ts\` (\`appOperations\`), and keep those
+  export names: the rest of the project is wired to them. \`src/model.ts\` and
+  \`src/manifest.ts\` are derived from them; leave them as they are. A new
+  permission goes in \`APP_PERMISSIONS\` with its description, and is granted
+  to a role in \`src/provision.ts\`.
+- Derive every operation you can. An operation with \`derive: 'create' |
+  'list' | 'get' | 'update' | 'delete' | 'archive' | 'unarchive' | 'trash' |
+  'restore' | 'trashed'\` gets its handler from the model, so the build writes
+  nothing for it. Declare an operation without \`derive\` only for behaviour a
+  derived one can't have.
+- What a derived operation needs, or \`substrat_plan\` refuses it: \`create\`,
+  \`update\` and \`delete\` declare \`emits\`; \`update\` and \`delete\` check the
+  permission on the row (\`permission: { key, entity, idFrom: 'id' }\`);
+  \`update\` declares \`concurrency\`; \`list\` declares \`paged\`. Give each entity
+  \`stamps\` for its created and updated times.
+- Give every operation the screens will call an \`http\` binding: when the
+  design is approved, Dyad writes the screens' typed API client from them.
+- The example below is a complete, working model of notes. Follow its shape;
+  you don't need to read \`node_modules\` to learn the syntax.
+
+\`\`\`ts
+// src/entities.ts
+${exampleEntitiesTs.trim()}
+\`\`\`
+
+\`\`\`ts
+// src/operations.ts
+${exampleOperationsTs.trim()}
+\`\`\``;
+
+/** The design phase of an app scaffolded with the reference vertical. */
+export const SUBSTRAT_REFERENCE_DESIGN_RULES = `# Designing this app's model
+
+- The project starts as a working reference vertical, a bike-repair shop. Its
+  model is the design approved so far. You reshape that model into the user's
+  domain, and what the user approves is the delta \`substrat_plan\` shows.`;
+
+/**
+ * Once the user has approved the design of an app started from Dyad's
+ * starter: the page comes first, and nothing Dyad generated is written again.
+ */
+export const SUBSTRAT_STARTER_BUILD_PHASE_RULES = `# The design is approved: build the page
+
+- The user approved the design in Dyad's Spec tab: \`spec/concept.md\` and the
+  model are what they agreed to. Get the app's page working first, then the
+  rest.
+- When the design was approved, Dyad generated and committed the database
+  migration (\`src/migrations.ts\`), the worker entry
+  (\`src/worker.generated.ts\`) and the screens' typed API client
+  (\`app/src/api.generated.ts\`). Don't write or edit those by hand. The
+  approval message says if one of them failed; fix that first.
+- Derived operations (\`derive: …\`) already work and need no handler. Write a
+  handler in \`src/module.ts\` (\`operationsFor(appOperations)({ … })\`) only for
+  an operation without \`derive\`.
+- The screens are a React app in \`app/src/\`. \`App.tsx\` handles signing in
+  and who is signed in; build the app's screens in \`screens.tsx\` and files
+  beside it. Call the API only through \`createClient()\` from
+  \`./api.generated\` (a list returns \`{ entries, next }\`), never a \`fetch\`
+  you write. \`substrat serve\` serves the page at \`/\` beside the API at
+  \`/api\`, and \`pnpm dev\` rebuilds it on every save: the preview shows a
+  change when it reloads.
+- Check your work with \`pnpm run typecheck\`. Don't write tests now; the user
+  will ask for them later.
+- Don't search \`node_modules\` to find out how Substrat works: \`AGENTS.md\`
+  and \`.substrat/playbook.md\` describe it, and the generated client's types
+  say what each operation takes and returns. Open a package's
+  \`dist/index.d.ts\` only to check one export you are about to use.
+- \`pnpm dev\` re-emits the worker entry each time the app starts. If you
+  rename the model's exports, point \`"substrat"\` → \`"entry"\` in
+  \`package.json\` at the new names, or the app won't start.
+- Don't change the model to make the build pass. If a screen needs an
+  operation the model doesn't have, say so and stop. A model change the user
+  asks for goes through the gate again: run \`substrat_plan\` and show them
+  the delta; they approve it in the Spec tab, and Dyad regenerates the
+  migration and the client.`;
 
 /** Once the user has approved the design in Dyad's Spec tab. */
 export const SUBSTRAT_BUILD_PHASE_RULES = `# The design is approved
@@ -90,12 +178,19 @@ export async function readSubstratAiRules(
     (await readOptional(path.join(appPath, "AGENTS.md"))) ??
     SUBSTRAT_FALLBACK_RULES;
   const rules = `${projectRules.trimEnd()}\n\n${SUBSTRAT_IN_DYAD_RULES}\n`;
+  if (options.phase !== "build" && options.phase !== "design") return rules;
+  const starter = await isSubstratStarterProject(appPath);
   if (options.phase === "build") {
-    return `${rules}\n${SUBSTRAT_BUILD_PHASE_RULES}\n`;
+    const build = starter
+      ? SUBSTRAT_STARTER_BUILD_PHASE_RULES
+      : SUBSTRAT_BUILD_PHASE_RULES;
+    return `${rules}\n${build}\n`;
   }
-  if (options.phase !== "design") return rules;
   const playbook = await readOptional(
     path.join(appPath, ".substrat", "playbook.md"),
   );
-  return `${rules}\n${formatSubstratDesignSteps(playbook)}\n`;
+  const design = starter
+    ? SUBSTRAT_STARTER_DESIGN_RULES
+    : SUBSTRAT_REFERENCE_DESIGN_RULES;
+  return `${rules}\n${design}\n\n${formatSubstratDesignSteps(playbook)}\n`;
 }
