@@ -311,6 +311,10 @@ vi.mock("./PublishPanel", () => ({
   PublishPanel: () => <div>Publish panel</div>,
 }));
 
+vi.mock("./SubstratSpecPanel", () => ({
+  SubstratSpecPanel: () => <div>Spec panel</div>,
+}));
+
 vi.mock("./SecurityPanel", () => ({
   SecurityPanel: () => <div>Security panel</div>,
 }));
