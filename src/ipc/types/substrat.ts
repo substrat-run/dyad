@@ -231,7 +231,86 @@ export const SubstratPublishResultSchema = z.object({
 });
 export type SubstratPublishResult = z.infer<typeof SubstratPublishResultSchema>;
 
+/** `owner/repo` on GitHub, as Substrat records where a version came from. */
+export const GITHUB_REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+
+/** One app a workspace has published to Substrat. */
+export const SubstratProjectSchema = z.object({
+  workspace: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  /** The newest version pushed, e.g. `0.0.5`. */
+  version: z.string().nullable(),
+  /** When that version was pushed (ISO). */
+  updatedAt: z.string().nullable(),
+  /** The version installs of it run, when it differs from the newest. */
+  liveVersion: z.string().nullable(),
+  /**
+   * The GitHub repository a version of it was last pushed from. Null when
+   * its source lives only in Substrat, which Dyad can't download yet.
+   */
+  gitRepo: z.string().regex(GITHUB_REPO).nullable(),
+  /** The Dyad app that already holds it. */
+  dyadAppId: z.number().nullable(),
+});
+export type SubstratProject = z.infer<typeof SubstratProjectSchema>;
+
+export const SubstratProjectWorkspaceSchema = SubstratWorkspaceSchema.extend({
+  /** Why its apps couldn't be read. */
+  error: z.string().nullable(),
+  projects: z.array(SubstratProjectSchema),
+});
+export type SubstratProjectWorkspace = z.infer<
+  typeof SubstratProjectWorkspaceSchema
+>;
+
+/** Every app the signed-in account's workspaces have on Substrat. */
+export const SubstratProjectListSchema = z.object({
+  signedIn: z.boolean(),
+  account: z.string().nullable(),
+  /** Why the session couldn't be read, e.g. it expired. */
+  error: z.string().nullable(),
+  workspaces: z.array(SubstratProjectWorkspaceSchema),
+});
+export type SubstratProjectList = z.infer<typeof SubstratProjectListSchema>;
+
+export const ImportSubstratProjectInputSchema = z.object({
+  workspace: z.string().min(1),
+  slug: z.string().regex(SUBSTRAT_SLUG),
+  name: z.string().trim().min(1).max(200),
+  gitRepo: z.string().regex(GITHUB_REPO),
+});
+export type ImportSubstratProjectInput = z.infer<
+  typeof ImportSubstratProjectInputSchema
+>;
+
 export const substratContracts = {
+  /** The apps on Substrat, and which of them Dyad already has. */
+  listProjects: defineContract({
+    channel: "substrat:list-projects",
+    input: z.void(),
+    output: SubstratProjectListSchema,
+  }),
+  /** `substrat login` without an app, for the project list. */
+  signInForProjects: defineContract({
+    channel: "substrat:sign-in-for-projects",
+    input: z.void(),
+    output: SubstratProjectListSchema,
+  }),
+  /**
+   * Clone an app on Substrat from the GitHub repository it was pushed from,
+   * as a new Dyad app.
+   */
+  importProject: defineContract({
+    channel: "substrat:import-project",
+    input: ImportSubstratProjectInputSchema,
+    output: z.object({ appId: z.number(), chatId: z.number() }),
+    invalidates: () => [
+      { family: "apps" },
+      { family: "chats" },
+      { family: "app-name" },
+    ],
+  }),
   /**
    * Regenerate the app's artifacts and read what the Spec tab shows, the
    * concept delta included.

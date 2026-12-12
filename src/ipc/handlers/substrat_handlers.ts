@@ -1,9 +1,24 @@
 import { eq } from "drizzle-orm";
 import log from "electron-log";
 import { db } from "@/db";
-import { apps } from "@/db/schema";
+import { apps, chats } from "@/db/schema";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
-import { getDyadAppPath } from "@/paths/paths";
+import { readSettings } from "@/main/settings";
+import { getDyadAppPath, isAppLocationAccessible } from "@/paths/paths";
+import {
+  sanitizeAppDisplayName,
+  slugifyAppFolderName,
+} from "@/shared/app_names";
+import {
+  cloneSubstratProject,
+  findSubstratCliRunner,
+  listSubstratProjects,
+  matchDyadApp,
+  readDyadSubstratApp,
+  signInForProjects,
+  type DyadSubstratApp,
+} from "@/substrat/projects";
+import { ensureSubstratApprovedRef } from "@/substrat/scaffold";
 import { approveSubstratDesign, readSubstratSpec } from "@/substrat/spec";
 import {
   acknowledgeSubstratPromotion,
@@ -27,6 +42,14 @@ import {
   blockNewStreamsForApp,
   hasActiveStreamsForApp,
 } from "./chat_stream_handlers";
+import { initialChatExecution } from "../utils/chat_execution_selection";
+import { githubRemoteAuth } from "../utils/app_git_remote";
+import {
+  resolveUniqueAppName,
+  resolveUniqueFolderName,
+} from "../utils/app_name_resolution";
+import { withLock } from "../utils/lock_utils";
+import { getInitialChatModeForNewChat } from "./chat_mode_resolution";
 import { createTypedHandler } from "./base";
 
 const logger = log.scope("substrat_handlers");
@@ -63,7 +86,106 @@ async function oneAtATime<T>(appId: number, work: () => Promise<T>) {
   }
 }
 
+/** The Substrat apps Dyad has: where their folders are, and their pins. */
+async function dyadSubstratApps(): Promise<{
+  paths: string[];
+  pins: DyadSubstratApp[];
+}> {
+  const rows = await db.query.apps.findMany({
+    where: eq(apps.appType, "substrat"),
+  });
+  const paths = rows.map((row) => getDyadAppPath(row.path));
+  const pins = await Promise.all(
+    rows.map((row, i) => readDyadSubstratApp(row.id, paths[i])),
+  );
+  return {
+    paths,
+    pins: pins.filter((pin): pin is DyadSubstratApp => pin !== null),
+  };
+}
+
+async function readProjectList() {
+  const { paths, pins } = await dyadSubstratApps();
+  return listSubstratProjects({
+    run: await findSubstratCliRunner(paths),
+    dyadApps: pins,
+  });
+}
+
 export function registerSubstratHandlers() {
+  createTypedHandler(substratContracts.listProjects, () => readProjectList());
+
+  createTypedHandler(substratContracts.signInForProjects, async () => {
+    const { paths } = await dyadSubstratApps();
+    await signInForProjects(await findSubstratCliRunner(paths));
+    return readProjectList();
+  });
+
+  createTypedHandler(substratContracts.importProject, async (_, input) =>
+    withLock(`substrat-import:${input.workspace}/${input.slug}`, async () => {
+      const { pins } = await dyadSubstratApps();
+      if (matchDyadApp(input, pins) !== null) {
+        throw new DyadError(
+          `Dyad already has "${input.slug}". Open it from your apps.`,
+          DyadErrorKind.Conflict,
+        );
+      }
+
+      const appName = await resolveUniqueAppName(
+        sanitizeAppDisplayName(input.name),
+      );
+      const folderName = await resolveUniqueFolderName(
+        slugifyAppFolderName(appName),
+      );
+      const appPath = getDyadAppPath(folderName);
+      if (!isAppLocationAccessible(appPath)) {
+        throw new DyadError(
+          `The path ${appPath} is inaccessible. Please check your custom apps folder setting.`,
+          DyadErrorKind.Precondition,
+        );
+      }
+
+      const token = readSettings().githubAccessToken?.value;
+      const { branch } = await cloneSubstratProject({
+        gitRepo: input.gitRepo,
+        slug: input.slug,
+        workspace: input.workspace,
+        appPath,
+        auth: token ? githubRemoteAuth(token) : undefined,
+      });
+      // The design it was published with counts as approved: later changes
+      // to the model are what the Spec tab asks about.
+      await ensureSubstratApprovedRef(appPath);
+
+      const [owner, repo] = input.gitRepo.split("/");
+      const [app] = await db
+        .insert(apps)
+        .values({
+          name: appName,
+          path: folderName,
+          appType: "substrat",
+          substratPhase: "build",
+          needsAppBlueprint: false,
+          githubOrg: owner,
+          githubRepo: repo,
+          githubBranch: branch ?? "main",
+        })
+        .returning();
+      const [chat] = await db
+        .insert(chats)
+        .values({
+          appId: app.id,
+          chatMode: await getInitialChatModeForNewChat(),
+          ...(await initialChatExecution()),
+        })
+        .returning();
+      logger.info(
+        `Imported Substrat app ${input.workspace}/${input.slug} from github.com/${input.gitRepo} as app ${app.id}`,
+      );
+      return { appId: app.id, chatId: chat.id };
+    }),
+  );
+
   createTypedHandler(substratContracts.getSpec, async (_, { appId }) => {
     const app = await getSubstratApp(appId);
     // Regenerating the artifacts writes generated files in the working tree.

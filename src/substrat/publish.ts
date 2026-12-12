@@ -293,7 +293,7 @@ function slugOf(pkg: Record<string, unknown>): string | null {
   return substratSlugFrom(bare);
 }
 
-async function readPin(
+export async function readPin(
   appPath: string,
 ): Promise<{ slug: string | null; workspace: string | null }> {
   const pkg = await readPackageJson(appPath);

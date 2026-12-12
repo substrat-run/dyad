@@ -1039,6 +1039,27 @@
     "approving": "Onaylanıyor…",
     "approved": "Tasarım onaylandı. Yapay zekadan onu geliştirmesini isteyin."
   },
+  "substratProjects": {
+    "tab": "Substrat",
+    "description": "Substrat'taki uygulamalarınız. Dyad'da olanları açın veya GitHub'dan gönderilmiş birini içe aktarın.",
+    "refresh": "Yenile",
+    "loading": "Substrat'taki uygulamalarınız okunuyor…",
+    "loadError": "Substrat'taki uygulamalarınız okunamadı.",
+    "signedOut": "Uygulamalarınızı görmek için Substrat'ta oturum açın.",
+    "signIn": "Substrat'ta oturum aç",
+    "signingIn": "Tarayıcı bekleniyor…",
+    "signedInAs": "{{account}} olarak oturum açıldı",
+    "empty": "Bu çalışma alanında henüz uygulama yok.",
+    "version": "v{{version}}",
+    "live": "yayında: v{{version}}",
+    "fromRepo": "github.com/{{repo}}",
+    "open": "Aç",
+    "importFromGithub": "GitHub'dan içe aktar",
+    "importing": "İçe aktarılıyor…",
+    "imported": "{{name}} içe aktarıldı.",
+    "sourceOnly": "Kaynak yalnızca Substrat'ta",
+    "sourceOnlyHelp": "Dyad, yalnızca Substrat'ta bulunan kaynağı henüz indiremiyor. Bir klasörde varsa Yerel Klasör altından içe aktarın: Dyad onu Substrat uygulaması olarak açar."
+  },
   "substratPublish": {
     "title": "Substrat",
     "description": "Bu uygulamayı bir Substrat çalışma alanında yayınlayın.",

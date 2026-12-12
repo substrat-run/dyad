@@ -399,6 +399,8 @@ export const queryKeys = {
 
   substrat: {
     all: ["substrat"] as const,
+    /** The apps on Substrat, across every app in Dyad. */
+    projects: ["substrat", "projects"] as const,
     spec: ({ appId }: { appId: number }) =>
       ["substrat", "spec", appId] as const,
     publish: ({ appId }: { appId: number }) =>
