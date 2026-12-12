@@ -38,6 +38,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { UnconnectedGitHubConnector } from "@/components/GitHubConnector";
 import { queryKeys } from "@/lib/queryKeys";
 import { slugifyAppFolderName } from "@/shared/app_names";
+import { SubstratProjectsTab } from "./SubstratProjectsTab";
 
 interface ImportAppDialogProps {
   isOpen: boolean;
@@ -360,7 +361,7 @@ export function ImportAppDialog({ isOpen, onClose }: ImportAppDialogProps) {
             </AlertDescription>
           </Alert>
           <Tabs defaultValue="local-folder" className="w-full">
-            <TabsList className="grid w-full grid-cols-3 h-auto">
+            <TabsList className="grid w-full grid-cols-4 h-auto">
               <TabsTrigger
                 value="local-folder"
                 className="text-xs sm:text-sm px-2 py-2"
@@ -382,7 +383,17 @@ export function ImportAppDialog({ isOpen, onClose }: ImportAppDialogProps) {
               >
                 {t("home:githubUrl")}
               </TabsTrigger>
+              <TabsTrigger
+                value="substrat"
+                className="text-xs sm:text-sm px-2 py-2"
+                data-testid="import-substrat-tab"
+              >
+                {t("home:substratProjects.tab")}
+              </TabsTrigger>
             </TabsList>
+            <TabsContent value="substrat">
+              <SubstratProjectsTab onDone={onClose} />
+            </TabsContent>
             <TabsContent value="local-folder" className="space-y-4">
               <div className="py-4">
                 {!selectedPath ? (

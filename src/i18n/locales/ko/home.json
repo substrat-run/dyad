@@ -1017,6 +1017,27 @@
     "approving": "승인 중…",
     "approved": "설계가 승인되었습니다. AI에게 구축을 요청하세요."
   },
+  "substratProjects": {
+    "tab": "Substrat",
+    "description": "Substrat에 있는 앱입니다. Dyad에 있는 앱을 열거나 GitHub에서 푸시된 앱을 가져오세요.",
+    "refresh": "새로고침",
+    "loading": "Substrat에서 앱을 읽는 중…",
+    "loadError": "Substrat에서 앱을 읽을 수 없습니다.",
+    "signedOut": "앱을 보려면 Substrat에 로그인하세요.",
+    "signIn": "Substrat에 로그인",
+    "signingIn": "브라우저를 기다리는 중…",
+    "signedInAs": "{{account}}(으)로 로그인됨",
+    "empty": "이 작업 공간에는 아직 앱이 없습니다.",
+    "version": "v{{version}}",
+    "live": "라이브: v{{version}}",
+    "fromRepo": "github.com/{{repo}}",
+    "open": "열기",
+    "importFromGithub": "GitHub에서 가져오기",
+    "importing": "가져오는 중…",
+    "imported": "{{name}}을(를) 가져왔습니다.",
+    "sourceOnly": "소스가 Substrat에만 있음",
+    "sourceOnlyHelp": "Substrat에만 있는 소스는 아직 Dyad에서 다운로드할 수 없습니다. 폴더에 있다면 로컬 폴더에서 가져오세요. Dyad가 Substrat 앱으로 엽니다."
+  },
   "substratPublish": {
     "title": "Substrat",
     "description": "이 앱을 Substrat 워크스페이스에 게시합니다.",
