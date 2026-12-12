@@ -10,6 +10,7 @@ import {
   useSubstratSignIn,
 } from "@/hooks/useSubstratPublish";
 import { ipc, type SubstratPublishResult } from "@/ipc/types";
+import { SUBSTRAT_SLUG } from "@/ipc/types/substrat";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -23,12 +24,17 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
   const publish = useSubstratPublish(appId);
   const acknowledge = useSubstratAcknowledge(appId);
   const [chosen, setChosen] = useState("");
+  // Until the first publish pins it, the slug can still be chosen.
+  const [slugInput, setSlugInput] = useState<string | null>(null);
   const [result, setResult] = useState<SubstratPublishResult | null>(null);
   const data = state.data;
   const busy = publish.isPending || acknowledge.isPending;
   const workspace = data?.workspace ?? chosen;
   const workspaceName =
     data?.workspaces.find((w) => w.id === workspace)?.name ?? workspace;
+  const pinned = Boolean(data?.workspace);
+  const slug = pinned ? data?.slug : (slugInput ?? data?.slug ?? "");
+  const slugValid = Boolean(slug && SUBSTRAT_SLUG.test(slug));
   const mutationError = publish.error ?? acknowledge.error ?? signIn.error;
 
   const open = (url: string) => void ipc.system.openExternalUrl(url);
@@ -77,11 +83,7 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
           {t("substratPublish.signedInAs", { account: data.account })}
         </p>
 
-        {!data.slug ? (
-          <p className="text-sm text-destructive">
-            {t("substratPublish.noSlug")}
-          </p>
-        ) : data.workspace ? (
+        {pinned ? (
           <p className="text-sm">
             {t("substratPublish.pinnedWorkspace", {
               slug: data.slug,
@@ -89,31 +91,57 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
             })}
           </p>
         ) : (
-          <div className="space-y-2">
-            <label
-              htmlFor="substrat-workspace"
-              className="block text-sm font-medium"
-            >
-              {t("substratPublish.workspace")}
-            </label>
-            <select
-              id="substrat-workspace"
-              data-testid="substrat-workspace"
-              className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm dark:bg-input/30"
-              value={chosen}
-              disabled={busy}
-              onChange={(event) => setChosen(event.target.value)}
-            >
-              <option value="">{t("substratPublish.chooseWorkspace")}</option>
-              {data.workspaces.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.id})
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              {t("substratPublish.firstPublishNote", { slug: data.slug })}
-            </p>
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <label
+                htmlFor="substrat-slug"
+                className="block text-sm font-medium"
+              >
+                {t("substratPublish.slug")}
+              </label>
+              <input
+                id="substrat-slug"
+                data-testid="substrat-slug"
+                className="h-9 w-full rounded-lg border border-input bg-transparent px-3 font-mono text-sm dark:bg-input/30"
+                value={slug ?? ""}
+                disabled={busy}
+                spellCheck={false}
+                onChange={(event) =>
+                  setSlugInput(event.target.value.trim().toLowerCase())
+                }
+              />
+              <p
+                className={`text-xs ${slug && !slugValid ? "text-destructive" : "text-muted-foreground"}`}
+              >
+                {t("substratPublish.slugHelp")}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <label
+                htmlFor="substrat-workspace"
+                className="block text-sm font-medium"
+              >
+                {t("substratPublish.workspace")}
+              </label>
+              <select
+                id="substrat-workspace"
+                data-testid="substrat-workspace"
+                className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm dark:bg-input/30"
+                value={chosen}
+                disabled={busy}
+                onChange={(event) => setChosen(event.target.value)}
+              >
+                <option value="">{t("substratPublish.chooseWorkspace")}</option>
+                {data.workspaces.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.id})
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {t("substratPublish.firstPublishNote", { slug })}
+              </p>
+            </div>
           </div>
         )}
 
@@ -203,27 +231,28 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
           </div>
         )}
 
-        {data.slug && (
-          <Button
-            type="button"
-            className="w-full"
-            data-testid="substrat-publish"
-            disabled={busy || !workspace}
-            onClick={() => {
-              setResult(null);
-              publish.mutate(workspace, { onSuccess: setResult });
-            }}
-          >
-            {publish.isPending && (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            )}
-            {publish.isPending
-              ? t("substratPublish.publishing")
-              : workspace && !data.workspace
-                ? t("substratPublish.publishTo", { workspace: workspaceName })
-                : t("substratPublish.publish")}
-          </Button>
-        )}
+        <Button
+          type="button"
+          className="w-full"
+          data-testid="substrat-publish"
+          disabled={busy || !workspace || !slugValid}
+          onClick={() => {
+            setResult(null);
+            publish.mutate(
+              pinned ? { workspace } : { workspace, slug: slug! },
+              { onSuccess: setResult },
+            );
+          }}
+        >
+          {publish.isPending && (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          )}
+          {publish.isPending
+            ? t("substratPublish.publishing")
+            : workspace && !data.workspace
+              ? t("substratPublish.publishTo", { workspace: workspaceName })
+              : t("substratPublish.publish")}
+        </Button>
 
         {result?.outcome === "published" && !busy && (
           <p className="text-sm text-green-700 dark:text-green-400">

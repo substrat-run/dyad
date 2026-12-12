@@ -75,6 +75,22 @@ export type ApproveSubstratDesignResult = z.infer<
   typeof ApproveSubstratDesignResultSchema
 >;
 
+/** What Substrat accepts as an app's slug. */
+export const SUBSTRAT_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** A valid slug made from any name: `My Todo App` → `my-todo-app`. */
+export function substratSlugFrom(name: string): string | null {
+  const slug = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63)
+    .replace(/-+$/, "");
+  return SUBSTRAT_SLUG.test(slug) ? slug : null;
+}
+
 export const SubstratWorkspaceSchema = z.object({
   /** What `--tenant` takes, e.g. `t-5ra4yxscep`. */
   id: z.string(),
@@ -108,7 +124,10 @@ export const SubstratPublishStateSchema = z.object({
   workspaces: z.array(SubstratWorkspaceSchema),
   /** The workspace the app is pinned to (`substrat.tenant` in package.json). */
   workspace: z.string().nullable(),
-  /** `substrat.slug` in package.json. */
+  /**
+   * The app's slug as `substrat push` reads it: `substrat.slug` in
+   * package.json, else the package name.
+   */
   slug: z.string().nullable(),
   /** The version prod serves, once the app has been published. */
   live: z.object({ versionId: z.string(), version: z.string() }).nullable(),
@@ -168,6 +187,8 @@ export const substratContracts = {
     input: z.object({
       appId: z.number(),
       workspace: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+      /** The app's slug, chosen by the user before its first publish. */
+      slug: z.string().regex(SUBSTRAT_SLUG).optional(),
     }),
     output: SubstratPublishResultSchema,
   }),

@@ -146,7 +146,7 @@ export function registerSubstratHandlers() {
   });
 
   createTypedHandler(substratContracts.publish, async (_, input) => {
-    const { appId, workspace } = input;
+    const { appId, workspace, slug } = input;
     const app = await getSubstratApp(appId);
     const appPath = getDyadAppPath(app.path);
     return oneAtATime(appId, async () => {
@@ -173,7 +173,7 @@ export function registerSubstratHandlers() {
             resources: [readAppResource("app-path"), "repository"],
             refuseWhenRecording: "publish the app",
           },
-          () => preparePublish({ appPath, workspace }),
+          () => preparePublish({ appPath, workspace, slug }),
         );
         const result = await pushToSubstrat({ appPath, workspace });
         logger.info(`Published app ${appId} to Substrat: ${result.outcome}`);
