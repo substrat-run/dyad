@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoadApp } from "@/hooks/useLoadApp";
+import { useRunApp } from "@/hooks/useRunApp";
 import { useStreamChat } from "@/hooks/useStreamChat";
 import {
   useApproveSubstratDesign,
@@ -283,6 +284,7 @@ function ApproveForm({
   const approve = useApproveSubstratDesign();
   const chatId = useAtomValue(selectedChatIdAtom);
   const { streamMessage } = useStreamChat({ hasChatId: false });
+  const { restartApp } = useRunApp();
   const canApprove =
     by.trim().length > 0 && why.trim().length > 0 && !approve.isPending;
 
@@ -298,6 +300,9 @@ function ApproveForm({
           {
             onSuccess: (result) => {
               showSuccess(t("substratSpec.approved"));
+              // The running worker doesn't load the new operations and
+              // migration Dyad just generated until it starts again.
+              void restartApp({ appId });
               // Approving is the go-ahead: the agent waits for it, so pick
               // the build up where it stopped instead of making the user ask.
               if (chatId) {

@@ -20,6 +20,8 @@ import appViteConfigTs from "./starter/app/vite.config.ts.txt?raw";
 import appAppTsx from "./starter/app/src/App.tsx.txt?raw";
 import appMainTsx from "./starter/app/src/main.tsx.txt?raw";
 import appScreensTsx from "./starter/app/src/screens.tsx.txt?raw";
+import appScreensGeneratedTsx from "./starter/app/src/screens.generated.tsx.txt?raw";
+import appCrudTsx from "./starter/app/src/crud.tsx.txt?raw";
 import appStylesCss from "./starter/app/src/styles.css.txt?raw";
 import modelJson from "./starter/model.json.txt?raw";
 import permissionsMd from "./starter/PERMISSIONS.md.txt?raw";
@@ -54,6 +56,8 @@ export const SUBSTRAT_STARTER_FILES: Readonly<Record<string, string>> = {
   "app/src/App.tsx": appAppTsx,
   "app/src/main.tsx": appMainTsx,
   "app/src/screens.tsx": appScreensTsx,
+  "app/src/screens.generated.tsx": appScreensGeneratedTsx,
+  "app/src/crud.tsx": appCrudTsx,
   "app/src/styles.css": appStylesCss,
   "model.json": modelJson,
   "PERMISSIONS.md": permissionsMd,
