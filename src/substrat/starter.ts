@@ -82,7 +82,8 @@ const STARTER_NOTE = `> **This project was started by Dyad from an empty starter
 > \`src/entities.ts\` and \`src/operations.ts\` instead (Dyad writes each entity's list, read,
 > add, change and delete operations when the design is checked). Names like \`bikeShopOperations\` below
 > are illustrations; this app's are \`appEntities\` and \`appOperations\`, and its screens are
-> in \`app/src/\`.
+> in \`app/src/\`. The user has chosen Substrat for this app: skip "The honest no" below and
+> design what they ask for, even when it has one user and no sharing.
 `;
 
 const README_REFERENCE_PARAGRAPH =
