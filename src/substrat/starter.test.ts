@@ -128,14 +128,15 @@ describe("applySubstratStarter", () => {
 });
 
 describe("withSubstratStarterPackageJson", () => {
-  it("points the entry, client and assets at the starter", () => {
+  it("points the entry and assets at the starter", () => {
     const pkg = withSubstratStarterPackageJson(SCAFFOLD_PACKAGE) as any;
     expect(pkg.substrat.entry).toMatchObject({
       operations: ["appOperations"],
       ownerRole: "owner",
       attachments: true,
     });
-    expect(pkg.substrat.client.out).toBe("app/src/api.generated.ts");
+    // `substrat surface` would refuse it until an operation has an HTTP route.
+    expect(pkg.substrat.client).toBeUndefined();
     expect(pkg.substrat.runtimeNeeds).toMatchObject({
       entry: "src/worker.generated.ts",
       build: "node app/build.mjs",

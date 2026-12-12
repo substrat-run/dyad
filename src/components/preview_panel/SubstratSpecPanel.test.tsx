@@ -149,12 +149,37 @@ describe("SubstratSpecPanel", () => {
     expect(mocks.streamMessage).not.toHaveBeenCalled();
 
     const [, { onSuccess }] = mocks.mutate.mock.calls.at(-1)!;
-    onSuccess({ digest: "e3ed", commitHash: "abc", phase: "build" });
+    const result = {
+      digest: "e3ed",
+      commitHash: "abc",
+      phase: "build",
+      generated: ["migration `0001-add-app_loans`"],
+      problems: [],
+    };
+    onSuccess(result);
     expect(mocks.streamMessage).toHaveBeenCalledWith({
-      prompt: substratApprovedPrompt("e3ed"),
+      prompt: substratApprovedPrompt(result),
       chatId: 3,
       appId: 3,
     });
+  });
+
+  it("tells the chat what Dyad generated and what is left", () => {
+    const prompt = substratApprovedPrompt({
+      digest: "e3ed",
+      generated: ["migration `0001-add-app_loans`"],
+      problems: ["`substrat client` failed"],
+    });
+    expect(prompt).toContain("digest e3ed");
+    expect(prompt).toContain("- migration `0001-add-app_loans`");
+    expect(prompt).toMatch(
+      /couldn't finish these[^]*- `substrat client` failed/,
+    );
+    expect(
+      substratApprovedPrompt({ digest: "e3ed", generated: [], problems: [] }),
+    ).toBe(
+      "I approved the design in the Spec tab (digest e3ed). Continue building it.",
+    );
   });
 
   it("needs a name to approve", async () => {

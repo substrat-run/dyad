@@ -35,8 +35,7 @@ the module. "Checked in code, not declared" is an operation whose handler makes 
 with nothing declared, so no artifact can name its key. Who holds a key is §3 and the grant
 shapes.
 
-| Operation | Key | Checked on | Declared by |
-| --- | --- | --- | --- |
+_No module here registers an operation._
 
 ## 5. Not covered by this artifact
 
