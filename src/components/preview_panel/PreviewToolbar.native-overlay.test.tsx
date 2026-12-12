@@ -7,6 +7,10 @@ const h = vi.hoisted(() => ({
   setOverlayActive: vi.fn(),
 }));
 
+vi.mock("@/hooks/useLoadApp", () => ({
+  useLoadApp: () => ({ app: null }),
+}));
+
 vi.mock("@/hooks/useCheckProblems", () => ({
   useCheckProblems: () => ({ problemReport: null }),
 }));
