@@ -21,6 +21,14 @@ const PUSH_TIMEOUT_MS = 15 * 60_000;
 const LOGIN_TIMEOUT_MS = 6 * 60_000;
 /** The files `substrat entry` and the workspace pin change. */
 const PUBLISH_FILES = ["package.json", "src/worker.generated.ts"];
+/** The page Dyad's starter writes, which reads the session itself. */
+const STARTER_PAGE = "app/src/App.tsx";
+/** The starter page's call to the platform's session route. */
+const SESSION_CALL =
+  /^([ \t]*)fetch\('\/api\/me', \{ credentials: 'same-origin' \}\)\n([ \t]*)\.then/m;
+const SESSION_CALL_REASON =
+  "/api/me is the platform's session route, not an operation of this app, so the generated client has no method for it";
+
 /** The flags `substrat promote` takes to acknowledge a diff. */
 const ACK_FLAG = /^--ack-[a-z]+(?:-[a-z]+)*$/;
 
@@ -356,20 +364,63 @@ export async function preparePublish({
       DyadErrorKind.Precondition,
     );
   }
+  const files = (await allowStarterSessionCall(appPath))
+    ? [...PUBLISH_FILES, STARTER_PAGE]
+    : PUBLISH_FILES;
   const changed = await execGit(
-    ["status", "--porcelain", "--", ...PUBLISH_FILES],
+    ["status", "--porcelain", "--", ...files],
     appPath,
   );
   if (changed.exitCode === 0 && changed.stdout.trim()) {
     await gitCommit({
       path: appPath,
       message: pinned
-        ? "Update the worker entry for publishing"
+        ? "Prepare the app for publishing"
         : `Publish to the Substrat workspace ${workspace}`,
-      paths: PUBLISH_FILES,
+      paths: files,
     });
   }
   return { slug };
+}
+
+/**
+ * The starter page with its `/api/me` call marked as allowed: the
+ * platform's boundary-lint (R14) refuses a hand-written call to `/api…`,
+ * and apps started before Dyad's starter marked it can't be published.
+ * Null when the page has no unmarked call of the starter's.
+ */
+export function withAllowedSessionCall(source: string): string | null {
+  const match = SESSION_CALL.exec(source);
+  if (!match) return null;
+  const previousLine = source.slice(0, match.index).trimEnd().split("\n").pop();
+  if (previousLine?.includes("boundary-lint-allow R14")) return null;
+  const [call, indent, chainIndent] = match;
+  const marked = [
+    `${indent}// boundary-lint-allow R14 ${SESSION_CALL_REASON}`,
+    call.slice(0, call.lastIndexOf("\n")),
+    `${chainIndent}// boundary-lint-end R14`,
+    `${chainIndent}.then`,
+  ].join("\n");
+  return (
+    source.slice(0, match.index) +
+    marked +
+    source.slice(match.index + call.length)
+  );
+}
+
+/** Mark the starter page's session call, if it isn't yet. */
+async function allowStarterSessionCall(appPath: string): Promise<boolean> {
+  const pagePath = path.join(appPath, STARTER_PAGE);
+  let source: string;
+  try {
+    source = await fs.readFile(pagePath, "utf8");
+  } catch {
+    return false;
+  }
+  const marked = withAllowedSessionCall(source);
+  if (marked === null) return false;
+  await fs.writeFile(pagePath, marked);
+  return true;
 }
 
 /** Whether a failed push stopped at a promotion that needs a person. */
