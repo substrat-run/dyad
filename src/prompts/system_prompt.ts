@@ -1,3 +1,6 @@
+import type { AppType, SubstratPhase } from "@/shared/templates";
+import { readSubstratAiRules } from "@/substrat/prompt";
+import { constructSubstratDesignPrompt } from "@/substrat/design_prompt";
 import path from "node:path";
 import fs from "node:fs";
 import log from "electron-log";
@@ -779,6 +782,7 @@ export const constructSystemPrompt = ({
   reinstallAndRestartAppToolAvailable,
   runBuildToolAvailable,
   suggestedPromptsEnabled,
+  substratDesign,
 }: {
   aiRules: string | undefined;
   chatMode?: "build" | "ask" | "local-agent" | "plan";
@@ -837,9 +841,21 @@ export const constructSystemPrompt = ({
   runBuildToolAvailable?: boolean;
   /** Whether writable prompts ask for follow-up prompt chips (user setting). */
   suggestedPromptsEnabled?: boolean;
+  /**
+   * The app is a Substrat app in its design phase: a writable agent turn
+   * designs instead of building. Plan and Ask turns are unchanged.
+   */
+  substratDesign?: boolean;
 }) => {
   if (chatMode === "plan") {
     return constructPlanModePrompt(aiRules, themePrompt);
+  }
+
+  if (
+    substratDesign &&
+    ((chatMode === "local-agent" && !readOnly) || chatMode === "build")
+  ) {
+    return constructSubstratDesignPrompt(aiRules);
   }
 
   if (chatMode === "local-agent") {
@@ -928,7 +944,16 @@ export const getSystemPromptForChatMode = ({
   return buildPrompt + (enableTurboEditsV2 ? TURBO_EDITS_V2_SYSTEM_PROMPT : "");
 };
 
-export const readAiRules = async (dyadAppPath: string) => {
+export const readAiRules = async (
+  dyadAppPath: string,
+  options: {
+    appType?: AppType | null;
+    substratPhase?: SubstratPhase | null;
+  } = {},
+) => {
+  if (options.appType === "substrat") {
+    return readSubstratAiRules(dyadAppPath, { phase: options.substratPhase });
+  }
   const aiRulesPath = path.join(dyadAppPath, "AI_RULES.md");
   try {
     const aiRules = await fs.promises.readFile(aiRulesPath, "utf8");

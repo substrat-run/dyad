@@ -9,6 +9,8 @@ export type PreviewMode =
   | "publish"
   | "security"
   | "tests"
-  | "plan";
+  | "plan"
+  // A Substrat app's design: concept, model, permissions and the delta.
+  | "spec";
 
 export const previewModeAtom = atom<PreviewMode>("preview");

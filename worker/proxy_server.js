@@ -29,6 +29,11 @@ let previewOrigin;
 let rememberedOrigin = null; // e.g. "http://localhost:5173"
 let rememberedBaseUrl = null;
 const fixedHeaders = workerData?.fixedHeaders || {};
+// Forward the browser's own Host, Origin and Referer instead of the
+// upstream's. Substrat builds its sign-in redirect from Host, so a rewritten
+// Host sends the browser back to the bare dev server, outside the preview.
+// hasPreviewAuthority() has already pinned Host to this preview's origin.
+const PRESERVE_HOST = workerData?.preserveHost === true;
 const authBootstrapToken = workerData?.authBootstrapToken;
 // Shared-localhost previews share one cookie jar across ports, so apps that
 // use the same cookie name (e.g. Neon Auth's session token) overwrite each
@@ -236,6 +241,35 @@ try {
   parentPort?.postMessage(
     `[proxy-worker] Failed to read dyad-sw-register.js: ${error.message}`,
   );
+}
+
+/* ------------- Substrat: landing page while the app has none ------------ */
+// A fresh Substrat app is an API without a web page, so `/` is a 404. Until
+// the app serves its own `/`, the preview shows Dyad's landing page instead.
+let substratLandingContent = null;
+if (workerData?.substratLanding === true) {
+  try {
+    substratLandingContent = fs.readFileSync(
+      path.join(__dirname, "substrat-landing.html"),
+    );
+  } catch (error) {
+    parentPort?.postMessage(
+      `[proxy-worker] Failed to read substrat-landing.html: ${error.message}`,
+    );
+  }
+}
+
+function servesSubstratLanding(clientReq, upstreamStatus) {
+  if (!substratLandingContent || upstreamStatus !== 404) return false;
+  if (clientReq.method !== "GET") return false;
+  let pathname;
+  try {
+    pathname = new URL(clientReq.url, "http://preview.invalid").pathname;
+  } catch {
+    return false;
+  }
+  const accept = String(clientReq.headers.accept || "").toLowerCase();
+  return pathname === "/" && accept.includes("text/html");
 }
 
 /* ---------------------- helper: need to inject? ------------------------ */
@@ -695,10 +729,14 @@ function handleHttpRequest(clientReq, clientRes) {
   const lib = isTLS ? https : http;
 
   /* Copy request headers but rewrite Host / Origin / Referer */
-  const headers = { ...clientReq.headers, host: target.host, ...fixedHeaders };
+  const headers = {
+    ...clientReq.headers,
+    host: PRESERVE_HOST ? clientReq.headers.host : target.host,
+    ...fixedHeaders,
+  };
   rewriteRequestCookies(headers);
-  if (headers.origin) headers.origin = target.origin;
-  if (headers.referer) {
+  if (headers.origin && !PRESERVE_HOST) headers.origin = target.origin;
+  if (headers.referer && !PRESERVE_HOST) {
     try {
       const ref = new URL(headers.referer);
       headers.referer = target.origin + ref.pathname + ref.search;
@@ -723,6 +761,20 @@ function handleHttpRequest(clientReq, clientRes) {
   };
 
   const upReq = lib.request(upOpts, (upRes) => {
+    if (servesSubstratLanding(clientReq, upRes.statusCode)) {
+      upRes.resume();
+      const page = injectHTML(substratLandingContent);
+      const hdrs = {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": Buffer.byteLength(page),
+        "cache-control": "no-store, must-revalidate",
+        "x-dyad-substrat-landing": "1",
+      };
+      applyProxyFrameAncestorsCsp(hdrs);
+      clientRes.writeHead(200, hdrs);
+      clientRes.end(page);
+      return;
+    }
     rewriteRedirect(upRes.headers);
     const wantsInjection = needsInjection(target.pathname);
     // Only inject when upstream indicates HTML content
@@ -821,9 +873,13 @@ server.on("upgrade", (req, socket, _head) => {
   }
 
   const isTLS = target.protocol === "https:";
-  const headers = { ...req.headers, host: target.host, ...fixedHeaders };
+  const headers = {
+    ...req.headers,
+    host: PRESERVE_HOST ? req.headers.host : target.host,
+    ...fixedHeaders,
+  };
   rewriteRequestCookies(headers);
-  if (headers.origin) headers.origin = target.origin;
+  if (headers.origin && !PRESERVE_HOST) headers.origin = target.origin;
 
   const upReq = (isTLS ? https : http).request({
     protocol: target.protocol,

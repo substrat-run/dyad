@@ -624,6 +624,9 @@ const BaseUserSettingsFields = {
   selectedThemeId: z.string().optional(),
   enableSupabaseWriteSqlMigration: z.boolean().optional(),
   autoApproveNonSchemaSql: z.boolean().optional(),
+  // Unset means on: a Substrat app started from Dyad's starter approves its
+  // design as soon as `substrat_plan` passes, instead of in the Spec tab.
+  substratAutoApproveDesign: z.boolean().optional(),
   enableShellTool: z.boolean().optional(),
   autoApproveSafeMcpTools: z.boolean().optional(),
   skipPruneEdgeFunctions: z.boolean().optional(),

@@ -9,7 +9,7 @@ import {
 import { AppBlueprintVisualTypeSchema } from "@/ipc/types/app_blueprint";
 import { broadcastToRegisteredWindows } from "@/ipc/utils/window_broadcast";
 import { readSettings } from "@/main/settings";
-import { localTemplatesData } from "@/shared/templates";
+import { swappableTemplatesData } from "@/shared/templates";
 import { themesData } from "@/shared/themes";
 import type { UserSettings } from "@/lib/schemas";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
@@ -17,8 +17,9 @@ import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
 // Only accept template/theme IDs the model could plausibly know about — the
 // built-in catalogs. Unknown IDs (hallucinated names, API-only template IDs,
 // stale custom:N IDs) silently fall back to the user's settings so the
-// blueprint card never has to render "Unknown template/theme (X)".
-const VALID_TEMPLATE_IDS = new Set(localTemplatesData.map((t) => t.id));
+// blueprint card never has to render "Unknown template/theme (X)". Templates
+// that create a different app type (Substrat) are never swapped in place.
+const VALID_TEMPLATE_IDS = new Set(swappableTemplatesData.map((t) => t.id));
 const VALID_THEME_IDS = new Set(themesData.map((t) => t.id));
 
 const formatIdList = (ids: Iterable<string>) =>

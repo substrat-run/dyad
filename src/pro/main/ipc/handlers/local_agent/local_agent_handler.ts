@@ -1160,6 +1160,8 @@ export async function handleLocalAgentStream(
       ),
       chatId: chat.id,
       planAcceptInNewChat: req.planAcceptInNewChat,
+      appType: chat.app.appType,
+      substratPhase: chat.app.substratPhase,
       supabaseProjectId: chat.app.supabaseProjectId,
       supabaseOrganizationSlug: chat.app.supabaseOrganizationSlug,
       neonProjectId: chat.app.neonProjectId,

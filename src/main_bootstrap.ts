@@ -2,6 +2,10 @@ import { app, dialog } from "electron";
 import log from "electron-log";
 // @ts-ignore electron-squirrel-startup does not provide TypeScript declarations
 import started from "electron-squirrel-startup";
+import { useDistributionIdentity } from "./distribution";
+
+// Before electron-log or anything else resolves a path under userData.
+useDistributionIdentity(app);
 
 const logger = log.scope("main_bootstrap");
 

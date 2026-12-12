@@ -1,0 +1,19 @@
+import type { Me } from './App';
+import { EntityScreens } from './crud';
+import { generatedScreens } from './screens.generated';
+
+/**
+ * The app's screens, shown once someone is signed in. Dyad generates a screen for each
+ * entity of the approved model (`./screens.generated.tsx`: list, add, change, delete),
+ * so this works as soon as the design is approved. Change it here: keep the generated
+ * screens and add your own beside them, or replace them.
+ *
+ * Call the API through the generated client, never a `fetch` you write:
+ *
+ *   import { createClient } from './api.generated';
+ *   const api = createClient();
+ *   const page = await api.listNotes();   // page.entries, and api.follow(page.next) for more
+ */
+export function Screens({ me: _me }: { me: Me }) {
+  return <EntityScreens screens={generatedScreens} />;
+}

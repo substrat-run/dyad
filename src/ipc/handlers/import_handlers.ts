@@ -21,6 +21,10 @@ import {
 } from "@/shared/app_names";
 import { resolveUniqueFolderName } from "../utils/app_name_resolution";
 import { queryInvalidationBus } from "@/window_infrastructure/main/query_invalidation_bus";
+import {
+  ensureSubstratApprovedRef,
+  isSubstratProject,
+} from "@/substrat/scaffold";
 
 const logger = log.scope("import-handlers");
 const handle = createLoggedHandler(logger);
@@ -131,6 +135,17 @@ export function registerImportHandlers() {
         await gitService.initRepoWithInitialCommit({ path: appPath });
       }
 
+      // A Substrat project (one published from elsewhere, say) opens as a
+      // Substrat app past its design: what it has is the approved design.
+      const isSubstrat = await isSubstratProject(appPath);
+      if (isSubstrat) {
+        // Without a commit there is nothing to approve yet; the design
+        // check sets the ref once there is.
+        await ensureSubstratApprovedRef(appPath).catch((error) =>
+          logger.warn(`No approved design for ${appPath}: ${error}`),
+        );
+      }
+
       // Create a new app
       // Store the full absolute path when skipCopy is true, otherwise store
       // the derived folder name.
@@ -142,6 +157,8 @@ export function registerImportHandlers() {
           path: skipCopy ? sourcePath : folderName!,
           installCommand: installCommand ?? null,
           startCommand: startCommand ?? null,
+          appType: isSubstrat ? "substrat" : null,
+          substratPhase: isSubstrat ? "build" : null,
         })
         .returning();
 

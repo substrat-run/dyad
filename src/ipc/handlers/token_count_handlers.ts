@@ -1,3 +1,4 @@
+import { isSubstratDesignPhase } from "@/substrat/design";
 import {
   isShellExperimentAvailable,
   shellExecutionGuidance,
@@ -125,7 +126,10 @@ export function registerTokenCountHandlers() {
       const appBlueprintQuestionnaireCompleted =
         await chatHasCompletedAppBlueprintQuestionnaire(chat.id);
       let systemPrompt = constructSystemPrompt({
-        aiRules: await readAiRules(getDyadAppPath(chat.app.path)),
+        aiRules: await readAiRules(getDyadAppPath(chat.app.path), {
+          appType: chat.app.appType,
+          substratPhase: chat.app.substratPhase,
+        }),
         chatMode: selectedChatMode === "ask" ? "local-agent" : selectedChatMode,
         enableTurboEditsV2: isTurboEditsV2Enabled(settings),
         themePrompt,
@@ -144,6 +148,7 @@ export function registerTokenCountHandlers() {
         appBlueprint,
         suggestedPromptsEnabled:
           settings.enableSuggestedPrompts ?? DEFAULT_ENABLE_SUGGESTED_PROMPTS,
+        substratDesign: isSubstratDesignPhase(chat.app),
       });
       let supabaseContext = "";
       const supabaseProviderToolsAvailable = Boolean(
@@ -200,8 +205,9 @@ export function registerTokenCountHandlers() {
           }));
       } else if (rootDatabasePromptState === "neon-disconnected") {
         systemPrompt += "\n\n" + NEON_DISCONNECTED_SYSTEM_PROMPT;
-      } else if (!willUseLocalAgentStream) {
-        // Neon projects don't need Supabase (already handled above).
+      } else if (!willUseLocalAgentStream && !chat.app.appType) {
+        // Neon projects don't need Supabase (already handled above), and
+        // Substrat apps keep their data in the app.
         systemPrompt += "\n\n" + SUPABASE_NOT_AVAILABLE_SYSTEM_PROMPT;
       }
 
@@ -226,6 +232,7 @@ export function registerTokenCountHandlers() {
           : [];
       if (
         selectedChatMode === "local-agent" &&
+        !isSubstratDesignPhase(chat.app) &&
         isShellExperimentAvailable({ settings, isDyadPro, freeModelMode })
       ) {
         systemPrompt += `\n\n<shell_execution>\n${shellExecutionGuidance(process.platform, getDyadAppPath(chat.app.path))}\n</shell_execution>`;
@@ -263,6 +270,8 @@ export function registerTokenCountHandlers() {
           settings.enableAdvancedSubagents === true,
         runTypeScriptForWholeProject:
           settings.runTypeScriptForWholeProject === true,
+        appType: chat.app.appType,
+        substratPhase: chat.app.substratPhase,
       });
       const systemPromptTokens =
         estimateTokens(systemPrompt + supabaseContext) + toolDefinitionTokens;

@@ -1,0 +1,8 @@
+import { defineEntities } from '@substrat-run/contracts';
+
+/**
+ * The app's records. Each entity is a table of its own: `table` names it (prefix it with the
+ * app's id, e.g. `app_`), `fields` is a `z.object` of its columns, and `id` is its key.
+ * Ids are TEXT (ULIDs), timestamps ISO-8601 TEXT.
+ */
+export const appEntities = defineEntities({});

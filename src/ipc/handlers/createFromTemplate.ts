@@ -7,6 +7,9 @@ import { readSettings } from "@/main/settings";
 import { getTemplateOrThrow } from "../utils/template_utils";
 import log from "electron-log";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
+import { SUBSTRAT_TEMPLATE_ID } from "../../shared/templates";
+import { scaffoldSubstratApp } from "@/substrat/scaffold";
+import { applySubstratStarter } from "@/substrat/starter";
 
 const logger = log.scope("createFromTemplate");
 
@@ -19,6 +22,14 @@ export async function createFromTemplate({
 }) {
   const settings = readSettings();
   const templateId = requestedTemplateId ?? settings.selectedTemplateId;
+
+  if (templateId === SUBSTRAT_TEMPLATE_ID) {
+    // Scaffolded by Substrat's own generator, pinned to the kernel it installs.
+    await scaffoldSubstratApp({ fullAppPath });
+    // Dyad's empty starter in place of the scaffold's bike-shop reference.
+    await applySubstratStarter(fullAppPath);
+    return;
+  }
 
   if (templateId === "react") {
     const sourceScaffoldPath = path.join(__dirname, "..", "..", "scaffold");

@@ -1,0 +1,16 @@
+import { defineEntities, z } from '@substrat-run/contracts';
+
+export const appEntities = defineEntities({
+  note: {
+    table: 'app_notes',
+    fields: z.object({
+      id: z.string(),
+      title: z.string(),
+      body: z.string().nullable(),
+      pinned: z.number().int().min(0).max(1),
+      created_at: z.string(),
+      updated_at: z.string(),
+    }),
+    stamps: { created_at: 'createdAt', updated_at: 'updatedAt' },
+  },
+});

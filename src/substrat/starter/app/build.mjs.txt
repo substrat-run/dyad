@@ -1,0 +1,11 @@
+// The screens' build, which `substrat push` and `substrat serve` run before serving app/dist
+// (`substrat.runtimeNeeds.build` in package.json).
+//
+// Under `pnpm dev` the `web:watch` script is already rebuilding app/dist, and Vite refuses a
+// second build of the same project while one runs, so the API started by `pnpm run server`
+// leaves the build to the watcher.
+import { execSync } from 'node:child_process';
+
+if (process.env.npm_lifecycle_event !== 'server') {
+  execSync('npm run build:web', { stdio: 'inherit' });
+}

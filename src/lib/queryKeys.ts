@@ -397,6 +397,27 @@ export const queryKeys = {
     status: ["freeAgentQuotaStatus"] as const,
   },
 
+  substrat: {
+    all: ["substrat"] as const,
+    /** The apps on Substrat, across every app in Dyad. */
+    projects: ["substrat", "projects"] as const,
+    spec: ({ appId }: { appId: number }) =>
+      ["substrat", "spec", appId] as const,
+    publish: ({ appId }: { appId: number }) =>
+      ["substrat", "publish", appId] as const,
+    publishChangesAll: ({ appId }: { appId: number }) =>
+      ["substrat", "publish-changes", appId] as const,
+    publishChanges: ({
+      appId,
+      versionId,
+      head,
+    }: {
+      appId: number;
+      versionId: string | null;
+      head: string | null;
+    }) => ["substrat", "publish-changes", appId, versionId, head] as const,
+  },
+
   // ─────────────────────────────────────────────────────────────────────────────
   // Free Pro Model Quota
   // ─────────────────────────────────────────────────────────────────────────────

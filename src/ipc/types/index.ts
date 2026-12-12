@@ -83,6 +83,7 @@ export { visualEditingContracts } from "./visual-editing";
 export { securityContracts } from "./security";
 export { miscContracts, miscEvents } from "./misc";
 export { freeAgentQuotaContracts } from "./free_agent_quota";
+export { substratContracts } from "./substrat";
 export { freeModelQuotaContracts } from "./free_model_quota";
 export { audioContracts } from "./audio";
 export { mediaContracts } from "./media";
@@ -150,6 +151,7 @@ export { visualEditingClient } from "./visual-editing";
 export { securityClient } from "./security";
 export { miscClient, miscEventClient } from "./misc";
 export { freeAgentQuotaClient } from "./free_agent_quota";
+export { substratClient } from "./substrat";
 export { freeModelQuotaClient } from "./free_model_quota";
 export { audioClient } from "./audio";
 export { mediaClient } from "./media";
@@ -463,6 +465,26 @@ export type {
 
 // Free agent quota types
 export type { FreeAgentQuotaStatus } from "./free_agent_quota";
+export type {
+  ApproveSubstratDesignInput,
+  ApproveSubstratDesignResult,
+  ImportSubstratProjectInput,
+  SubstratApiOperation,
+  SubstratDomainResult,
+  SubstratHostname,
+  SubstratInstall,
+  SubstratPlan,
+  SubstratProject,
+  SubstratProjectList,
+  SubstratProjectWorkspace,
+  SubstratPublishChanges,
+  SubstratPublishResult,
+  SubstratPublishState,
+  SubstratReview,
+  SubstratSetting,
+  SubstratSpec,
+  SubstratWorkspace,
+} from "./substrat";
 export type { FreeModelQuotaStatus } from "./free_model_quota";
 
 // Pro types
@@ -584,6 +606,7 @@ import { visualEditingClient } from "./visual-editing";
 import { securityClient } from "./security";
 import { miscClient, miscEventClient } from "./misc";
 import { freeAgentQuotaClient } from "./free_agent_quota";
+import { substratClient } from "./substrat";
 import { freeModelQuotaClient } from "./free_model_quota";
 import { audioClient } from "./audio";
 import { mediaClient } from "./media";
@@ -673,6 +696,7 @@ export const ipc = {
   security: securityClient,
   misc: miscClient,
   freeAgentQuota: freeAgentQuotaClient,
+  substrat: substratClient,
   freeModelQuota: freeModelQuotaClient,
   audio: audioClient,
   media: mediaClient,

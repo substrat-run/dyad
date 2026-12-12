@@ -2,6 +2,7 @@
  * Shared types and utilities for Local Agent tools
  */
 
+import type { AppType, SubstratPhase } from "@/shared/templates";
 import { z } from "zod";
 import { IpcMainInvokeEvent } from "electron";
 import { jsonrepair } from "jsonrepair";
@@ -130,6 +131,13 @@ export interface AgentContext {
   referencedAppIds?: Map<string, number>;
   chatId: number;
   planAcceptInNewChat?: boolean;
+  /** Set for apps that aren't React apps, e.g. Substrat apps. */
+  appType?: AppType | null;
+  /**
+   * A Substrat app's phase. In `design` the agent may only read, ask and
+   * edit the design (`write_substrat_spec`), until the user approves it.
+   */
+  substratPhase?: SubstratPhase | null;
   supabaseProjectId: string | null;
   supabaseOrganizationSlug: string | null;
   neonProjectId: string | null;

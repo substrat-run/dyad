@@ -135,6 +135,8 @@ import {
   queueCloudSandboxSnapshotSync,
 } from "../utils/cloud_sandbox_provider";
 import { createFromTemplate } from "./createFromTemplate";
+import { getAppTypeForTemplate } from "@/shared/templates";
+import { setSubstratApprovedRef } from "@/substrat/scaffold";
 import { getInitialChatModeForNewChat } from "./chat_mode_resolution";
 import { ensureDyadGitignored } from "./gitignoreUtils";
 import {
@@ -903,6 +905,7 @@ export function registerAppHandlers() {
     }
     let app!: typeof apps.$inferSelect;
     let fullAppPath!: string;
+    let templateId!: string;
     try {
       const appName = sanitizeAppDisplayName(params.name);
 
@@ -931,12 +934,18 @@ export function registerAppHandlers() {
 
       // Create a new app
       const settings = readSettings();
+      templateId = settings.selectedTemplateId;
+      const appType = getAppTypeForTemplate(templateId);
       [app] = await db
         .insert(apps)
         .values({
           name: appName,
           path: appPath,
-          needsAppBlueprint: settings.enableAppBlueprint,
+          appType,
+          substratPhase: appType === "substrat" ? "design" : null,
+          // The blueprint step swaps templates in place, which a typed app
+          // (Substrat) can't take; it designs through its own flow instead.
+          needsAppBlueprint: appType ? false : settings.enableAppBlueprint,
           // Opt newly created apps into E2E testing when the user has enabled
           // the "testing for new apps" setting. Otherwise fall back to the
           // column default (off).
@@ -981,6 +990,7 @@ export function registerAppHandlers() {
 
       await createFromTemplate({
         fullAppPath,
+        templateId,
       });
 
       // Ensure `.dyad/` is gitignored before the initial commit so the agent's
@@ -993,6 +1003,9 @@ export function registerAppHandlers() {
       const commitHash = await gitService.initRepoWithInitialCommit({
         path: fullAppPath,
       });
+      if (app.appType === "substrat") {
+        await setSubstratApprovedRef(fullAppPath, commitHash);
+      }
 
       // Update chat with initial commit hash
       await db

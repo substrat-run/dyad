@@ -1,0 +1,12 @@
+import { defineOperations } from '@substrat-run/contracts';
+import { appEntities } from './entities.js';
+
+/** Every permission key the app's operations check. */
+export const APP_PERMISSIONS = ['app:use'] as const;
+
+/** What each permission lets a person do, as `PERMISSIONS.md` and the Spec tab show it. */
+export const PERMISSION_DESCRIPTIONS: Record<(typeof APP_PERMISSIONS)[number], string> = {
+  'app:use': 'Use the app',
+};
+
+export const appOperations = defineOperations(appEntities, APP_PERMISSIONS)({});
