@@ -473,6 +473,7 @@ export type {
   SubstratHostname,
   SubstratInstall,
   SubstratPlan,
+  SubstratPublishChanges,
   SubstratPublishResult,
   SubstratPublishState,
   SubstratReview,

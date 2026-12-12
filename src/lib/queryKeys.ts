@@ -403,6 +403,17 @@ export const queryKeys = {
       ["substrat", "spec", appId] as const,
     publish: ({ appId }: { appId: number }) =>
       ["substrat", "publish", appId] as const,
+    publishChangesAll: ({ appId }: { appId: number }) =>
+      ["substrat", "publish-changes", appId] as const,
+    publishChanges: ({
+      appId,
+      versionId,
+      head,
+    }: {
+      appId: number;
+      versionId: string | null;
+      head: string | null;
+    }) => ["substrat", "publish-changes", appId, versionId, head] as const,
   },
 
   // ─────────────────────────────────────────────────────────────────────────────

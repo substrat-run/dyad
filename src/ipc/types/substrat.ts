@@ -192,6 +192,29 @@ export const SubstratPublishStateSchema = z.object({
 });
 export type SubstratPublishState = z.infer<typeof SubstratPublishStateSchema>;
 
+/**
+ * What the app has that a published version doesn't: the commits since the
+ * one it was built from, and edits not committed yet.
+ */
+export const SubstratPublishChangesSchema = z.object({
+  /** The version compared against. */
+  versionId: z.string().nullable(),
+  /**
+   * Whether Dyad knows the commit the version was built from: only for
+   * versions it published itself.
+   */
+  known: z.boolean(),
+  /** The newest commits since, newest first. */
+  commits: z.array(z.object({ hash: z.string(), subject: z.string() })),
+  /** How many more commits there are than `commits` lists. */
+  moreCommits: z.number(),
+  /** Whether there are edits not committed yet. */
+  uncommitted: z.boolean(),
+});
+export type SubstratPublishChanges = z.infer<
+  typeof SubstratPublishChangesSchema
+>;
+
 /** What a domain action did: the CLI's output, and the state after it. */
 export const SubstratDomainResultSchema = z.object({
   ok: z.boolean(),
@@ -265,6 +288,21 @@ export const substratContracts = {
       review: z.string().min(1),
     }),
     output: SubstratPublishResultSchema,
+  }),
+  /**
+   * What the app has that `versionId` (else the last version Dyad
+   * published) doesn't. Local: it reads the app's git history only.
+   */
+  getPublishChanges: defineContract({
+    channel: "substrat:get-publish-changes",
+    input: z.object({
+      appId: z.number(),
+      versionId: z
+        .string()
+        .regex(/^[0-9A-Za-z]{1,64}$/)
+        .optional(),
+    }),
+    output: SubstratPublishChangesSchema,
   }),
   /**
    * Point the user's own domain at the installed app. It stays pending
