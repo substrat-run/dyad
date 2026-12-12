@@ -66,6 +66,8 @@ export function ImportAppDialog({ isOpen, onClose }: ImportAppDialogProps) {
   const [url, setUrl] = useState("");
   const [importing, setImporting] = useState(false);
   const { settings, refreshSettings } = useSettings();
+  // Substrat apps sit behind an experiment; with it off there is no tab.
+  const substratEnabled = !!settings?.enableSubstratApps;
   const isAuthenticated = !!settings?.githubAccessToken;
   const { repos, loading } = useGithubRepos({
     enabled: isOpen && isAuthenticated,
@@ -361,7 +363,9 @@ export function ImportAppDialog({ isOpen, onClose }: ImportAppDialogProps) {
             </AlertDescription>
           </Alert>
           <Tabs defaultValue="local-folder" className="w-full">
-            <TabsList className="grid w-full grid-cols-4 h-auto">
+            <TabsList
+              className={`grid w-full h-auto ${substratEnabled ? "grid-cols-4" : "grid-cols-3"}`}
+            >
               <TabsTrigger
                 value="local-folder"
                 className="text-xs sm:text-sm px-2 py-2"
@@ -383,17 +387,21 @@ export function ImportAppDialog({ isOpen, onClose }: ImportAppDialogProps) {
               >
                 {t("home:githubUrl")}
               </TabsTrigger>
-              <TabsTrigger
-                value="substrat"
-                className="text-xs sm:text-sm px-2 py-2"
-                data-testid="import-substrat-tab"
-              >
-                {t("home:substratProjects.tab")}
-              </TabsTrigger>
+              {substratEnabled && (
+                <TabsTrigger
+                  value="substrat"
+                  className="text-xs sm:text-sm px-2 py-2"
+                  data-testid="import-substrat-tab"
+                >
+                  {t("home:substratProjects.tab")}
+                </TabsTrigger>
+              )}
             </TabsList>
-            <TabsContent value="substrat">
-              <SubstratProjectsTab onDone={onClose} />
-            </TabsContent>
+            {substratEnabled && (
+              <TabsContent value="substrat">
+                <SubstratProjectsTab onDone={onClose} />
+              </TabsContent>
+            )}
             <TabsContent value="local-folder" className="space-y-4">
               <div className="py-4">
                 {!selectedPath ? (

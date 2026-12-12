@@ -14,6 +14,7 @@ import { ImportAppParams, ImportAppResult } from "@/ipc/types";
 import { copyDirectoryRecursive } from "../utils/file_utils";
 import { gitService } from "../services/git_service";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
+import { readSettings } from "@/main/settings";
 import { getInitialChatModeForNewChat } from "./chat_mode_resolution";
 import {
   sanitizeAppDisplayName,
@@ -137,7 +138,11 @@ export function registerImportHandlers() {
 
       // A Substrat project (one published from elsewhere, say) opens as a
       // Substrat app past its design: what it has is the approved design.
-      const isSubstrat = await isSubstratProject(appPath);
+      // With Substrat apps turned off, a Substrat folder imports as an
+      // ordinary app, as it did before Dyad knew about them.
+      const isSubstrat =
+        !!readSettings().enableSubstratApps &&
+        (await isSubstratProject(appPath));
       if (isSubstrat) {
         // Without a commit there is nothing to approve yet; the design
         // check sets the ref once there is.

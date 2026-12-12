@@ -123,6 +123,12 @@ export function registerSubstratHandlers() {
 
   createTypedHandler(substratContracts.importProject, async (_, input) =>
     withLock(`substrat-import:${input.workspace}/${input.slug}`, async () => {
+      if (!readSettings().enableSubstratApps) {
+        throw new DyadError(
+          'Substrat apps are an experiment. Turn on "Allow Substrat apps" in Settings → Experiments to bring one into Dyad.',
+          DyadErrorKind.Precondition,
+        );
+      }
       const { pins } = await dyadSubstratApps();
       if (matchDyadApp(input, pins) !== null) {
         throw new DyadError(
