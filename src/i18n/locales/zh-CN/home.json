@@ -975,6 +975,27 @@
     "approving": "正在批准…",
     "approved": "设计已批准。请让 AI 开始构建。"
   },
+  "substratProjects": {
+    "tab": "Substrat",
+    "description": "你在 Substrat 上的应用。打开 Dyad 中已有的应用，或导入从 GitHub 推送的应用。",
+    "refresh": "刷新",
+    "loading": "正在读取你在 Substrat 上的应用…",
+    "loadError": "无法读取你在 Substrat 上的应用。",
+    "signedOut": "登录 Substrat 以查看你的应用。",
+    "signIn": "登录 Substrat",
+    "signingIn": "正在等待浏览器…",
+    "signedInAs": "已登录为 {{account}}",
+    "empty": "此工作区还没有应用。",
+    "version": "v{{version}}",
+    "live": "线上：v{{version}}",
+    "fromRepo": "github.com/{{repo}}",
+    "open": "打开",
+    "importFromGithub": "从 GitHub 导入",
+    "importing": "正在导入…",
+    "imported": "已导入 {{name}}。",
+    "sourceOnly": "源码仅在 Substrat 上",
+    "sourceOnlyHelp": "Dyad 暂时无法下载仅存在于 Substrat 上的源码。如果你在某个文件夹中有源码，请在“本地文件夹”中导入：Dyad 会将其作为 Substrat 应用打开。"
+  },
   "substratPublish": {
     "title": "Substrat",
     "description": "将此应用发布到 Substrat 工作区。",

@@ -1039,6 +1039,27 @@
     "approving": "Approbation…",
     "approved": "Conception approuvée. Demandez à l'IA de la construire."
   },
+  "substratProjects": {
+    "tab": "Substrat",
+    "description": "Vos apps sur Substrat. Ouvrez celles que Dyad a déjà, ou importez-en une publiée depuis GitHub.",
+    "refresh": "Actualiser",
+    "loading": "Lecture de vos apps sur Substrat…",
+    "loadError": "Impossible de lire vos apps sur Substrat.",
+    "signedOut": "Connectez-vous à Substrat pour voir vos apps.",
+    "signIn": "Se connecter à Substrat",
+    "signingIn": "En attente du navigateur…",
+    "signedInAs": "Connecté en tant que {{account}}",
+    "empty": "Cet espace de travail n'a pas encore d'apps.",
+    "version": "v{{version}}",
+    "live": "en ligne\u00a0: v{{version}}",
+    "fromRepo": "github.com/{{repo}}",
+    "open": "Ouvrir",
+    "importFromGithub": "Importer depuis GitHub",
+    "importing": "Importation…",
+    "imported": "{{name}} importée.",
+    "sourceOnly": "Code uniquement sur Substrat",
+    "sourceOnlyHelp": "Dyad ne peut pas encore télécharger un code qui n'existe que sur Substrat. Si vous l'avez dans un dossier, importez-le sous Dossier local\u00a0: Dyad l'ouvre comme app Substrat."
+  },
   "substratPublish": {
     "title": "Substrat",
     "description": "Publiez cette app dans un espace de travail Substrat.",
