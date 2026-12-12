@@ -97,31 +97,36 @@ export const SUBSTRAT_REFERENCE_DESIGN_RULES = `# Designing this app's model
  * Once the user has approved the design of an app started from Dyad's
  * starter: the page comes first, and nothing Dyad generated is written again.
  */
-export const SUBSTRAT_STARTER_BUILD_PHASE_RULES = `# The design is approved: build the page
+export const SUBSTRAT_STARTER_BUILD_PHASE_RULES = `# The design is approved: the page already works
 
 - The user approved the design in Dyad's Spec tab: \`spec/concept.md\` and the
-  model are what they agreed to. Get the app's page working first, then the
-  rest.
+  model are what they agreed to.
 - When the design was approved, Dyad generated and committed the database
   migration (\`src/migrations.ts\`), the worker entry
-  (\`src/worker.generated.ts\`) and the screens' typed API client
-  (\`app/src/api.generated.ts\`). Don't write or edit those by hand. The
-  approval message says if one of them failed; fix that first.
-- Derived operations (\`derive: …\`) already work and need no handler. Write a
-  handler in \`src/module.ts\` (\`operationsFor(appOperations)({ … })\`) only for
-  an operation without \`derive\`.
-- The screens are a React app in \`app/src/\`. \`App.tsx\` handles signing in
-  and who is signed in; build the app's screens in \`screens.tsx\` and files
-  beside it. Call the API only through \`createClient()\` from
+  (\`src/worker.generated.ts\`), the typed API client
+  (\`app/src/api.generated.ts\`) and working screens
+  (\`app/src/screens.generated.tsx\`: for each entity with a derived list, a
+  screen that lists, adds, changes and deletes it as the model derives), and
+  restarted the app. Don't write or edit those files by hand. The approval
+  message says what was generated and whether anything failed; fix a failure
+  first.
+- So the app's page already works. Don't rebuild what the generated screens
+  do. Build only what the design asks for beyond them: a handler in
+  \`src/module.ts\` (\`operationsFor(appOperations)({ … })\`) for an operation
+  without \`derive\` (a derived one needs none), and a screen the generated
+  ones don't cover. If nothing is left, tell the user in a sentence or two
+  that the app is ready in the preview and what they can do there, and stop.
+- Screens are React in \`app/src/\`. \`screens.tsx\` shows the generated
+  screens; change it there, keeping them or replacing them. \`crud.tsx\`'s
+  components (\`EntityScreen\`, \`EntityForm\`) work with descriptions you
+  write too. Call the API only through \`createClient()\` from
   \`./api.generated\` (a list returns \`{ entries, next }\`), never a \`fetch\`
-  you write. \`substrat serve\` serves the page at \`/\` beside the API at
-  \`/api\`, and \`pnpm dev\` rebuilds it on every save: the preview shows a
-  change when it reloads.
+  you write. \`pnpm dev\` rebuilds the page on every save.
 - Check your work with \`pnpm run typecheck\`. Don't write tests now; the user
   will ask for them later.
 - Don't search \`node_modules\` to find out how Substrat works: \`AGENTS.md\`
-  and \`.substrat/playbook.md\` describe it, and the generated client's types
-  say what each operation takes and returns. Open a package's
+  and \`.substrat/playbook.md\` describe it, and \`app/src/api.generated.ts\`
+  says what each operation takes and returns. Open a package's
   \`dist/index.d.ts\` only to check one export you are about to use.
 - \`pnpm dev\` re-emits the worker entry each time the app starts. If you
   rename the model's exports, point \`"substrat"\` → \`"entry"\` in
@@ -130,7 +135,7 @@ export const SUBSTRAT_STARTER_BUILD_PHASE_RULES = `# The design is approved: bui
   operation the model doesn't have, say so and stop. A model change the user
   asks for goes through the gate again: run \`substrat_plan\` and show them
   the delta; they approve it in the Spec tab, and Dyad regenerates the
-  migration and the client.`;
+  migration, the client and the screens.`;
 
 /** Once the user has approved the design in Dyad's Spec tab. */
 export const SUBSTRAT_BUILD_PHASE_RULES = `# The design is approved
@@ -148,6 +153,11 @@ export const SUBSTRAT_BUILD_PHASE_RULES = `# The design is approved
   exports, then run \`substrat entry\` to re-emit \`src/worker.generated.ts\`
   (\`substrat entry --check\` exits 1 while it is stale). Until they agree,
   \`substrat serve\` refuses to start and the app doesn't run.
+- Don't search \`node_modules\` to find out how Substrat works: \`AGENTS.md\`
+  and \`.substrat/playbook.md\` describe it, and the generated client (the
+  file \`"substrat"\` → \`"client"\` → \`out\` in \`package.json\` names) says
+  what each operation takes and returns. Open a package's
+  \`dist/index.d.ts\` only to check one export you are about to use.
 - Don't change the model to make the build pass. If a handler can't return
   what the model declares, say so and stop. A model change the user asks for
   goes through the gate again: run \`substrat_plan\` and show them the delta;

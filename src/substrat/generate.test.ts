@@ -142,9 +142,52 @@ describe("generateFromApprovedDesign", () => {
     );
     expect(pkg.substrat.client.out).toBe("app/src/api.generated.ts");
     expect(await git("log", "-1", "--format=%s")).toBe(
-      "Generate the migration, worker entry and API client",
+      "Generate the migration, worker entry, API client and screens",
     );
     expect(await git("status", "--porcelain")).toBe("");
+  });
+
+  it("writes working screens in an app from the starter", async () => {
+    await mkdir(path.join(appPath, "app/src"), { recursive: true });
+    await writeFile(path.join(appPath, "app/src/screens.tsx"), "");
+    const model = {
+      entities: { note: { fields: null, stamps: {} } },
+      operations: [
+        {
+          name: "app/list-notes",
+          method: "listNotes",
+          derive: "list",
+          entity: "note",
+          input: null,
+        },
+      ],
+    };
+    mocks.spawnStreaming
+      .mockResolvedValueOnce({
+        code: 0,
+        stdout: JSON.stringify({ kind: "up-to-date" }),
+        stderr: "",
+      })
+      .mockResolvedValueOnce({
+        code: 0,
+        stdout: JSON.stringify(model),
+        stderr: "",
+      });
+    mocks.runSubstratCli.mockResolvedValue({ code: 0, stdout: "", stderr: "" });
+
+    const result = await generateFromApprovedDesign({ appPath });
+
+    expect(result.problems).toEqual([]);
+    expect(result.generated.at(-1)).toContain("working screens for Notes");
+    expect(
+      await readFile(
+        path.join(appPath, "app/src/screens.generated.tsx"),
+        "utf8",
+      ),
+    ).toContain("list: () => api.listNotes(),");
+    expect(
+      await readFile(path.join(appPath, "app/src/crud.tsx"), "utf8"),
+    ).toContain("export function EntityScreens");
   });
 
   it("reports what it couldn't do instead of throwing", async () => {
