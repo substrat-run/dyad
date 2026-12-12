@@ -17,7 +17,9 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
 
   useEffect(() => {
+    // boundary-lint-allow R14 /api/me is the platform's session route, not an operation of this app, so the generated client has no method for it
     fetch('/api/me', { credentials: 'same-origin' })
+      // boundary-lint-end R14
       .then(async (res) => {
         const body = res.ok ? ((await res.json()) as Partial<Me>) : null;
         setMe(body?.principal ? (body as Me) : null);
