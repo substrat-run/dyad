@@ -17,6 +17,42 @@ describe("extractPlaybookDesignSteps", () => {
     );
   });
 
+  it("leaves out the playbook's honest no, in Step 2 and in Step 3", () => {
+    const playbook = `## Step 1 — Interview
+Ask.
+
+### Deliver it like this
+
+Tiers.
+
+### The honest no
+
+Substrat is the wrong tool for plenty. Say so — it's what makes the yes trustworthy. Bad
+fits: single-tenant apps, pure CRUD with no permission story. If it's a bad fit, say why,
+name a better tool, and stop. Do not scaffold.
+
+---
+
+## Step 3 — Write the design document
+
+3. **What already exists vs. what's yours** — the coverage map as tiers: the kernel
+   (free), the engines you compose, the connectors, and the Tier-3 vocabulary/pricing/
+   screens that are yours. If it's a **bad fit, this is where the honest no lands** — say
+   so and stop; do not write the rest.
+4. **Who is denied what** — the load-bearing section.
+
+## Step 5 — Declare
+Code.`;
+    const steps = extractPlaybookDesignSteps(playbook)!;
+    expect(steps).not.toMatch(/honest no|bad fit|wrong tool|better tool/i);
+    expect(steps).toContain(
+      "### Deliver it like this\n\nTiers.\n\n---\n\n## Step 3",
+    );
+    expect(steps).toContain(
+      "screens that are yours.\n4. **Who is denied what**",
+    );
+  });
+
   it("is null for a playbook of another shape", () => {
     expect(extractPlaybookDesignSteps("# Notes\nNothing here.")).toBeNull();
     expect(extractPlaybookDesignSteps("## Step 1 — Only\nNo end.")).toBeNull();
