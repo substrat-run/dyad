@@ -1,0 +1,421 @@
+import os from "node:os";
+import path from "node:path";
+import { promises as fs } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { runSubstratCli, execGit, gitCommit } = vi.hoisted(() => ({
+  runSubstratCli: vi.fn(),
+  execGit: vi.fn(),
+  gitCommit: vi.fn(),
+}));
+vi.mock("./cli", () => ({ runSubstratCli }));
+vi.mock("@/ipc/utils/git_utils", () => ({ execGit, gitCommit }));
+
+import {
+  acknowledgeSubstratPromotion,
+  dashboardUrlFor,
+  installedUrl,
+  parseLoginList,
+  parseReview,
+  parseWhoami,
+  preparePublish,
+  pushToSubstrat,
+  readPublishState,
+  waitsForAPerson,
+} from "./publish";
+
+const WHOAMI = `signed in as someone
+  Egeryd  [t-0wv2mwk4j5]
+  Markus  [t-5ra4yxscep]
+  The Pool  [the-pool-nnr6kg]
+`;
+
+const REVIEW = {
+  slug: "dyad-publish-test",
+  channel: "prod",
+  incoming: { versionId: "01NEW", version: "0.0.1" },
+  serving: { versionId: "01OLD", version: "0.0.0" },
+  needs: ["--ack-permissions"],
+  review: "01OLD:abc",
+  command: "substrat promote …",
+  text: "permission changes:\n  + app:manage  Manage the app",
+};
+
+const STATUS = {
+  slug: "dyad-publish-test",
+  prod: { versionId: "01OLD", version: "0.0.0", servingVersionId: "01OLD" },
+  versions: [],
+  waiting: { versionId: "01NEW", version: "0.0.1", needs: [] },
+  previews: [],
+  failures: [],
+};
+
+const APPS = {
+  entries: [
+    {
+      vertical_slug: "t-5ra4yxscep/other",
+      hostname: "other-markus.global.substrat.run",
+    },
+    {
+      vertical_slug: "t-5ra4yxscep/dyad-publish-test",
+      hostname: "dyad-publish-test-markus.global.substrat.run",
+    },
+  ],
+};
+
+function ok(stdout: string) {
+  return { code: 0, stdout, stderr: "" };
+}
+
+/** Answers each CLI command from `answers`, keyed by its first words. */
+function cli(answers: Record<string, ReturnType<typeof ok>>) {
+  runSubstratCli.mockImplementation(({ args }: { args: string[] }) => {
+    const key = Object.keys(answers)
+      .sort((a, b) => b.length - a.length)
+      .find((prefix) => args.join(" ").startsWith(prefix));
+    if (!key) throw new Error(`unexpected substrat ${args.join(" ")}`);
+    return Promise.resolve(answers[key]);
+  });
+}
+
+const SIGNED_IN = {
+  "login --list": ok(
+    "* https://console.substrat.net/api  browser session  workspace t-0wv2mwk4j5\n",
+  ),
+  whoami: ok(WHOAMI),
+  "status dyad-publish-test": ok(JSON.stringify(STATUS)),
+  "dashboard apps": ok(JSON.stringify(APPS)),
+  "promote dyad-publish-test --review-only": ok(JSON.stringify(REVIEW)),
+};
+
+let appPath: string;
+
+async function writePackage(substrat: Record<string, string>) {
+  await fs.writeFile(
+    path.join(appPath, "package.json"),
+    `${JSON.stringify({ name: "app", substrat }, null, 2)}\n`,
+  );
+}
+
+beforeEach(async () => {
+  appPath = await fs.mkdtemp(path.join(os.tmpdir(), "dyad-substrat-publish-"));
+  runSubstratCli.mockReset();
+  execGit.mockReset().mockResolvedValue({ exitCode: 0, stdout: "" });
+  gitCommit.mockReset().mockResolvedValue("c0ffee");
+});
+
+afterEach(async () => {
+  await fs.rm(appPath, { recursive: true, force: true });
+});
+
+describe("parsing the CLI", () => {
+  it("finds the control plane in use", () => {
+    expect(
+      parseLoginList(
+        "  https://other.example/api  token\n* https://console.substrat.net/api  browser session  workspace t-0\n",
+      ),
+    ).toBe("https://console.substrat.net/api");
+    expect(
+      parseLoginList(
+        "No environments stored — run `substrat login` (add --cp <url> for another control plane)",
+      ),
+    ).toBeNull();
+  });
+
+  it("reads who is signed in and their workspaces", () => {
+    expect(parseWhoami(WHOAMI)).toEqual({
+      account: "someone",
+      workspaces: [
+        { name: "Egeryd", id: "t-0wv2mwk4j5" },
+        { name: "Markus", id: "t-5ra4yxscep" },
+        { name: "The Pool", id: "the-pool-nnr6kg" },
+      ],
+    });
+    expect(parseWhoami("error: no control-plane URL — pass --cp")).toBeNull();
+  });
+
+  it("derives the dashboard from the control plane", () => {
+    expect(dashboardUrlFor("https://console.substrat.net/api")).toBe(
+      "https://app.substrat.net",
+    );
+    expect(dashboardUrlFor("http://localhost:8787/api")).toBeNull();
+    expect(dashboardUrlFor(null)).toBeNull();
+  });
+
+  it("reads a review, and refuses one asking for anything but --ack-* flags", () => {
+    expect(parseReview(REVIEW)).toEqual({
+      versionId: "01NEW",
+      version: "0.0.1",
+      text: REVIEW.text,
+      needs: ["--ack-permissions"],
+      review: "01OLD:abc",
+    });
+    expect(parseReview({ ...REVIEW, needs: ["--force"] })).toBeNull();
+    expect(parseReview({ ...REVIEW, review: undefined })).toBeNull();
+  });
+
+  it("drops the CLI's instruction to run the acknowledging command", () => {
+    const text = [
+      "prod serves 01OLD (0.0.0); promoting 01NEW (0.0.1).",
+      "",
+      "permission changes:",
+      "  + app:manage  Manage the app",
+      "",
+      "a promote needs --ack-permissions: the person who read the above runs",
+      "  substrat promote dyad-publish-test --version 01NEW --ack-permissions --review 01OLD:abc",
+    ].join("\n");
+    expect(parseReview({ ...REVIEW, text })?.text).toBe(
+      "prod serves 01OLD (0.0.0); promoting 01NEW (0.0.1).\n\npermission changes:\n  + app:manage  Manage the app",
+    );
+  });
+
+  it("finds the installed app's address", () => {
+    expect(installedUrl(APPS, "t-5ra4yxscep", "dyad-publish-test")).toBe(
+      "https://dyad-publish-test-markus.global.substrat.run",
+    );
+    expect(installedUrl(APPS, "t-0wv2mwk4j5", "dyad-publish-test")).toBeNull();
+    expect(installedUrl(null, "t", "s")).toBeNull();
+  });
+
+  it("tells a promotion waiting for a person from a failure", () => {
+    expect(
+      waitsForAPerson(
+        "error: promote failed (409 conflict): promotion changes the permission surface (a → b) — acknowledge it explicitly to promote",
+      ),
+    ).toBe(true);
+    expect(waitsForAPerson("error: build failed: frozen lockfile")).toBe(false);
+  });
+});
+
+describe("readPublishState", () => {
+  it("is signed out when the CLI stores no login", async () => {
+    await writePackage({ slug: "dyad-publish-test" });
+    cli({
+      "login --list": ok("No environments stored — run `substrat login`"),
+    });
+    await expect(readPublishState(appPath)).resolves.toMatchObject({
+      signedIn: false,
+      error: null,
+      slug: "dyad-publish-test",
+      workspace: null,
+    });
+  });
+
+  it("says so when the session no longer works", async () => {
+    await writePackage({ slug: "dyad-publish-test" });
+    cli({
+      ...SIGNED_IN,
+      whoami: { code: 1, stdout: "", stderr: "error: 401 unauthorized" },
+    });
+    await expect(readPublishState(appPath)).resolves.toMatchObject({
+      signedIn: false,
+      error: "error: 401 unauthorized",
+    });
+  });
+
+  it("lists the workspaces until the app is pinned to one", async () => {
+    await writePackage({ slug: "dyad-publish-test" });
+    cli(SIGNED_IN);
+    const state = await readPublishState(appPath);
+    expect(state).toMatchObject({
+      signedIn: true,
+      account: "someone",
+      workspace: null,
+      live: null,
+      review: null,
+      dashboardUrl: "https://app.substrat.net",
+    });
+    expect(state.workspaces).toHaveLength(3);
+    expect(runSubstratCli).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: expect.arrayContaining(["status"]),
+      }),
+    );
+  });
+
+  it("shows the live version, the address and what is waiting", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    cli(SIGNED_IN);
+    await expect(readPublishState(appPath)).resolves.toMatchObject({
+      workspace: "t-5ra4yxscep",
+      live: { versionId: "01OLD", version: "0.0.0" },
+      url: "https://dyad-publish-test-markus.global.substrat.run",
+      review: { versionId: "01NEW", needs: ["--ack-permissions"] },
+    });
+  });
+
+  it("has no status before the first push", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    cli({
+      ...SIGNED_IN,
+      "status dyad-publish-test": {
+        code: 1,
+        stdout: "",
+        stderr: "error: 404 not found",
+      },
+      "dashboard apps": ok(JSON.stringify({ entries: [] })),
+    });
+    await expect(readPublishState(appPath)).resolves.toMatchObject({
+      signedIn: true,
+      live: null,
+      url: null,
+      review: null,
+    });
+  });
+});
+
+describe("preparePublish", () => {
+  it("pins the first workspace, updates the entry and commits both", async () => {
+    await writePackage({ slug: "dyad-publish-test" });
+    cli({ entry: ok("wrote src/worker.generated.ts") });
+    execGit.mockResolvedValue({ exitCode: 0, stdout: " M package.json\n" });
+    await expect(
+      preparePublish({ appPath, workspace: "t-5ra4yxscep" }),
+    ).resolves.toEqual({ slug: "dyad-publish-test" });
+    const pkg = JSON.parse(
+      await fs.readFile(path.join(appPath, "package.json"), "utf8"),
+    );
+    expect(pkg.substrat).toEqual({
+      slug: "dyad-publish-test",
+      tenant: "t-5ra4yxscep",
+    });
+    expect(gitCommit).toHaveBeenCalledWith({
+      path: appPath,
+      message: "Publish to the Substrat workspace t-5ra4yxscep",
+      paths: ["package.json", "src/worker.generated.ts"],
+    });
+  });
+
+  it("commits nothing when nothing changed", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    cli({ entry: ok("") });
+    await preparePublish({ appPath, workspace: "t-5ra4yxscep" });
+    expect(gitCommit).not.toHaveBeenCalled();
+  });
+
+  it("never moves a pinned app to another workspace", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    await expect(
+      preparePublish({ appPath, workspace: "t-0wv2mwk4j5" }),
+    ).rejects.toThrow("publishes to the workspace t-5ra4yxscep");
+    expect(runSubstratCli).not.toHaveBeenCalled();
+  });
+
+  it("refuses an app without a slug", async () => {
+    await writePackage({});
+    await expect(
+      preparePublish({ appPath, workspace: "t-5ra4yxscep" }),
+    ).rejects.toThrow('"substrat": { "slug" }');
+  });
+});
+
+describe("pushToSubstrat", () => {
+  beforeEach(() =>
+    writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" }),
+  );
+
+  it("pushes and promotes to prod in the pinned workspace", async () => {
+    cli({
+      ...SIGNED_IN,
+      "push --promote prod": ok("✓ t-5ra4yxscep/dyad-publish-test → prod"),
+      "status dyad-publish-test": ok(
+        JSON.stringify({ ...STATUS, waiting: null }),
+      ),
+    });
+    const result = await pushToSubstrat({
+      appPath,
+      workspace: "t-5ra4yxscep",
+    });
+    expect(result.outcome).toBe("published");
+    expect(runSubstratCli).toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: ["push", "--promote", "prod", "--tenant", "t-5ra4yxscep"],
+      }),
+    );
+  });
+
+  it("stops at a promotion that needs a person", async () => {
+    cli({
+      ...SIGNED_IN,
+      "push --promote prod": {
+        code: 1,
+        stdout: "",
+        stderr:
+          "error: promote failed (409 conflict): … acknowledge it explicitly to promote",
+      },
+    });
+    const result = await pushToSubstrat({
+      appPath,
+      workspace: "t-5ra4yxscep",
+    });
+    expect(result.outcome).toBe("waiting");
+    expect(result.state.review?.versionId).toBe("01NEW");
+  });
+
+  it("reports any other failure as one", async () => {
+    cli({
+      ...SIGNED_IN,
+      "push --promote prod": {
+        code: 1,
+        stdout: "",
+        stderr: "error: boundary-lint R14",
+      },
+    });
+    const result = await pushToSubstrat({
+      appPath,
+      workspace: "t-5ra4yxscep",
+    });
+    expect(result.outcome).toBe("failed");
+    expect(result.output).toContain("R14");
+  });
+});
+
+describe("acknowledgeSubstratPromotion", () => {
+  beforeEach(() =>
+    writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" }),
+  );
+
+  it("promotes with exactly the flags the diff needs", async () => {
+    cli({
+      ...SIGNED_IN,
+      "promote dyad-publish-test --version": ok("✓ prod now points at 0.0.1"),
+    });
+    const result = await acknowledgeSubstratPromotion({
+      appPath,
+      versionId: "01NEW",
+      review: "01OLD:abc",
+    });
+    expect(result.outcome).toBe("published");
+    expect(runSubstratCli).toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: [
+          "promote",
+          "dyad-publish-test",
+          "--version",
+          "01NEW",
+          "--ack-permissions",
+          "--review",
+          "01OLD:abc",
+          "--tenant",
+          "t-5ra4yxscep",
+        ],
+      }),
+    );
+  });
+
+  it("refuses when the diff changed after the user read it", async () => {
+    cli(SIGNED_IN);
+    await expect(
+      acknowledgeSubstratPromotion({
+        appPath,
+        versionId: "01NEW",
+        review: "01OLD:stale",
+      }),
+    ).rejects.toThrow("changed after you read it");
+    expect(runSubstratCli).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: expect.arrayContaining(["--ack-permissions"]),
+      }),
+    );
+  });
+});
