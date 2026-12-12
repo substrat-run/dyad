@@ -11,6 +11,7 @@ const { runSubstratCli, execGit, gitCommit } = vi.hoisted(() => ({
 vi.mock("./cli", () => ({ runSubstratCli }));
 vi.mock("@/ipc/utils/git_utils", () => ({ execGit, gitCommit }));
 
+import { substratSlugFrom } from "@/ipc/types/substrat";
 import {
   acknowledgeSubstratPromotion,
   dashboardUrlFor,
@@ -187,7 +188,28 @@ describe("parsing the CLI", () => {
   });
 });
 
+describe("substratSlugFrom", () => {
+  it("makes a valid slug of any name", () => {
+    expect(substratSlugFrom("Substrat Todo")).toBe("substrat-todo");
+    expect(substratSlugFrom("Mälarvillan & co")).toBe("malarvillan-co");
+    expect(substratSlugFrom("--x--")).toBe("x");
+    expect(substratSlugFrom("___")).toBeNull();
+    expect(substratSlugFrom("a".repeat(80))).toHaveLength(63);
+  });
+});
+
 describe("readPublishState", () => {
+  it("reads the slug from the package name when none is set", async () => {
+    await fs.writeFile(
+      path.join(appPath, "package.json"),
+      JSON.stringify({ name: "@acme/demo-meridian", substrat: {} }),
+    );
+    cli({ "login --list": ok("No environments stored") });
+    await expect(readPublishState(appPath)).resolves.toMatchObject({
+      slug: "meridian",
+    });
+  });
+
   it("is signed out when the CLI stores no login", async () => {
     await writePackage({ slug: "dyad-publish-test" });
     cli({
@@ -301,11 +323,52 @@ describe("preparePublish", () => {
     expect(runSubstratCli).not.toHaveBeenCalled();
   });
 
-  it("refuses an app without a slug", async () => {
-    await writePackage({});
+  it("pins the slug Substrat would read from the package name", async () => {
+    await fs.writeFile(
+      path.join(appPath, "package.json"),
+      JSON.stringify({ name: "substrat-todo", substrat: {} }),
+    );
+    cli({ entry: ok("") });
     await expect(
       preparePublish({ appPath, workspace: "t-5ra4yxscep" }),
-    ).rejects.toThrow('"substrat": { "slug" }');
+    ).resolves.toEqual({ slug: "substrat-todo" });
+    const pkg = JSON.parse(
+      await fs.readFile(path.join(appPath, "package.json"), "utf8"),
+    );
+    expect(pkg.substrat).toEqual({
+      slug: "substrat-todo",
+      tenant: "t-5ra4yxscep",
+    });
+  });
+
+  it("publishes under the slug the user chose", async () => {
+    await writePackage({});
+    cli({ entry: ok("") });
+    await expect(
+      preparePublish({ appPath, workspace: "t-5ra4yxscep", slug: "todos" }),
+    ).resolves.toEqual({ slug: "todos" });
+  });
+
+  it("never renames a pinned app", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    await expect(
+      preparePublish({
+        appPath,
+        workspace: "t-5ra4yxscep",
+        slug: "renamed",
+      }),
+    ).rejects.toThrow("published as dyad-publish-test");
+  });
+
+  it("refuses an app it can't name", async () => {
+    await fs.writeFile(
+      path.join(appPath, "package.json"),
+      JSON.stringify({ name: "___", substrat: {} }),
+    );
+    await expect(
+      preparePublish({ appPath, workspace: "t-5ra4yxscep" }),
+    ).rejects.toThrow("Choose a name for the app on Substrat");
+    expect(runSubstratCli).not.toHaveBeenCalled();
   });
 });
 

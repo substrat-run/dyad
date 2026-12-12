@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import log from "electron-log";
+import { substratSlugFrom } from "@/ipc/types/substrat";
 
 import entitiesTs from "./starter/src/entities.ts.txt?raw";
 import entryRoutesTs from "./starter/src/entry-routes.ts.txt?raw";
@@ -122,8 +123,20 @@ function asObject(value: unknown): Json {
  * `pnpm dev` re-emits the worker entry before it starts, so an entry left
  * stale by a model change can't stop the app from starting.
  */
-export function withSubstratStarterPackageJson(pkg: Json): Json {
+export function withSubstratStarterPackageJson(
+  pkg: Json,
+  appName?: string,
+): Json {
   const substrat = asObject(pkg.substrat);
+  // `npm create substrat` names no slug, and Substrat's fallback (the
+  // package name) can't be relied on to be one: name it now, so the app is
+  // published under the name it was created with.
+  const slug =
+    typeof substrat.slug === "string"
+      ? substrat.slug
+      : substratSlugFrom(
+          typeof pkg.name === "string" && pkg.name ? pkg.name : (appName ?? ""),
+        );
   const runtimeNeeds = asObject(substrat.runtimeNeeds);
   const scripts = asObject(pkg.scripts);
   const typecheck =
@@ -132,6 +145,10 @@ export function withSubstratStarterPackageJson(pkg: Json): Json {
     ...pkg,
     substrat: {
       ...substrat,
+      ...(slug ? { slug } : {}),
+      ...(typeof substrat.name !== "string" && appName
+        ? { name: appName }
+        : {}),
       permissions: "src/provision.ts",
       entry: {
         ...asObject(substrat.entry),
@@ -234,7 +251,7 @@ export async function applySubstratStarter(appPath: string): Promise<void> {
 
   await fs.writeFile(
     pkgPath,
-    `${JSON.stringify(withSubstratStarterPackageJson(pkg), null, 2)}\n`,
+    `${JSON.stringify(withSubstratStarterPackageJson(pkg, appName), null, 2)}\n`,
   );
 
   const readmePath = path.join(appPath, "README.md");

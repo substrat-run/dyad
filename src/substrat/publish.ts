@@ -3,11 +3,13 @@ import path from "node:path";
 import log from "electron-log";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
 import { execGit, gitCommit } from "@/ipc/utils/git_utils";
-import type {
-  SubstratPublishResult,
-  SubstratPublishState,
-  SubstratReview,
-  SubstratWorkspace,
+import {
+  SUBSTRAT_SLUG,
+  substratSlugFrom,
+  type SubstratPublishResult,
+  type SubstratPublishState,
+  type SubstratReview,
+  type SubstratWorkspace,
 } from "@/ipc/types/substrat";
 import { runSubstratCli } from "./cli";
 
@@ -152,12 +154,27 @@ function substratField(pkg: Record<string, unknown>): Record<string, unknown> {
     : {};
 }
 
+/**
+ * The app's slug as `substrat push` reads it: `substrat.slug`, else the
+ * package name's last segment without a `demo-` prefix.
+ */
+function slugOf(pkg: Record<string, unknown>): string | null {
+  const explicit = substratField(pkg).slug;
+  if (typeof explicit === "string") return explicit;
+  const bare =
+    typeof pkg.name === "string"
+      ? (pkg.name.split("/").pop() ?? "").replace(/^demo-/, "")
+      : "";
+  return substratSlugFrom(bare);
+}
+
 async function readPin(
   appPath: string,
 ): Promise<{ slug: string | null; workspace: string | null }> {
-  const substrat = substratField(await readPackageJson(appPath));
+  const pkg = await readPackageJson(appPath);
+  const substrat = substratField(pkg);
   return {
-    slug: typeof substrat.slug === "string" ? substrat.slug : null,
+    slug: slugOf(pkg),
     workspace: typeof substrat.tenant === "string" ? substrat.tenant : null,
   };
 }
@@ -290,21 +307,17 @@ export async function signInToSubstrat(
 export async function preparePublish({
   appPath,
   workspace,
+  slug: requestedSlug,
   signal,
 }: {
   appPath: string;
   workspace: string;
+  /** The slug the user chose; only before the first publish. */
+  slug?: string;
   signal?: AbortSignal;
 }): Promise<{ slug: string }> {
   const pkg = await readPackageJson(appPath);
   const substrat = substratField(pkg);
-  const slug = typeof substrat.slug === "string" ? substrat.slug : null;
-  if (!slug) {
-    throw new DyadError(
-      'package.json has no "substrat": { "slug" }, so Substrat doesn\'t know what to call the app.',
-      DyadErrorKind.Precondition,
-    );
-  }
   const pinned = typeof substrat.tenant === "string" ? substrat.tenant : null;
   if (pinned && pinned !== workspace) {
     throw new DyadError(
@@ -312,8 +325,24 @@ export async function preparePublish({
       DyadErrorKind.Precondition,
     );
   }
+  const current = slugOf(pkg);
+  if (pinned && requestedSlug && requestedSlug !== current) {
+    throw new DyadError(
+      `This app is published as ${current}. Its name can't change from Dyad.`,
+      DyadErrorKind.Precondition,
+    );
+  }
+  const slug = pinned ? current : (requestedSlug ?? current);
+  if (!slug || !SUBSTRAT_SLUG.test(slug)) {
+    throw new DyadError(
+      "Choose a name for the app on Substrat: lowercase letters, digits and dashes.",
+      DyadErrorKind.Validation,
+    );
+  }
   if (!pinned) {
-    pkg.substrat = { ...substrat, tenant: workspace };
+    // The first push claims the slug in this workspace: pin both, so a
+    // later rename of the package can't publish it as another app.
+    pkg.substrat = { ...substrat, slug, tenant: workspace };
     await fs.writeFile(
       path.join(appPath, "package.json"),
       `${JSON.stringify(pkg, null, 2)}\n`,

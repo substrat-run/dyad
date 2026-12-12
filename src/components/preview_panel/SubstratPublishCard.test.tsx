@@ -87,7 +87,25 @@ describe("SubstratPublishCard", () => {
     expect(button.textContent).toContain('"workspace":"Markus"');
     fireEvent.click(button);
     expect(mocks.publish).toHaveBeenCalledWith(
-      "t-5ra4yxscep",
+      { workspace: "t-5ra4yxscep", slug: "dyad-publish-test" },
+      expect.anything(),
+    );
+  });
+
+  it("lets the user rename the app before its first publish, but not to anything", () => {
+    render(<SubstratPublishCard appId={3} />);
+    fireEvent.change(screen.getByTestId("substrat-workspace"), {
+      target: { value: "t-5ra4yxscep" },
+    });
+    const slug = screen.getByTestId("substrat-slug");
+    const button = screen.getByTestId("substrat-publish") as HTMLButtonElement;
+    fireEvent.change(slug, { target: { value: "Bad name!" } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(slug, { target: { value: "todos" } });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(mocks.publish).toHaveBeenCalledWith(
+      { workspace: "t-5ra4yxscep", slug: "todos" },
       expect.anything(),
     );
   });
@@ -96,6 +114,7 @@ describe("SubstratPublishCard", () => {
     mocks.state = { ...signedIn(), workspace: "t-5ra4yxscep" };
     render(<SubstratPublishCard appId={3} />);
     expect(screen.queryByTestId("substrat-workspace")).toBeNull();
+    expect(screen.queryByTestId("substrat-slug")).toBeNull();
     expect(
       screen.getByText(
         /substratPublish\.pinnedWorkspace .*"workspace":"Markus"/,
@@ -103,7 +122,7 @@ describe("SubstratPublishCard", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByTestId("substrat-publish"));
     expect(mocks.publish).toHaveBeenCalledWith(
-      "t-5ra4yxscep",
+      { workspace: "t-5ra4yxscep" },
       expect.anything(),
     );
   });
