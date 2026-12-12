@@ -57,6 +57,11 @@ export interface CrudEntity {
   entity: string;
   fields: JsonSchema | null;
   stamps: Record<string, string>;
+  /**
+   * False for an entity other entities' rows belong to: the platform refuses
+   * a derived delete that would orphan them, so it gets no delete.
+   */
+  deletable?: boolean;
 }
 
 /**
@@ -67,6 +72,7 @@ export function renderCrudOperations({
   entity,
   fields,
   stamps,
+  deletable = true,
   permission,
   prefix,
 }: CrudEntity & { permission: string; prefix: string }):
@@ -115,7 +121,7 @@ export function renderCrudOperations({
     list: `${prefix}/list-${many}`,
     get: `${prefix}/get-${one}`,
     update: `${prefix}/update-${one}`,
-    remove: `${prefix}/delete-${one}`,
+    ...(deletable ? { remove: `${prefix}/delete-${one}` } : {}),
   };
   const entry = (name: string, lines: string[]) =>
     `  ${quote(name)}: {\n${lines.map((l) => `    ${l},`).join("\n")}\n  },`;
@@ -155,15 +161,19 @@ export function renderCrudOperations({
       `emits: ${emits("updated", recordPayload)}`,
       `http: { method: 'PATCH', path: ${quote(`/${many}/{id}`)} }`,
     ]),
-    entry(names.remove, [
-      `summary: ${quote(`Delete ${withArticle(noun)}`)}`,
-      `permission: ${rowPermission}`,
-      `input: z.object({ id: z.string() })`,
-      `output: z.object({ id: z.string(), deleted: z.literal(true) })`,
-      `derive: 'delete'`,
-      `emits: ${emits("deleted", ["id", "deleted"])}`,
-      `http: { method: 'DELETE', path: ${quote(`/${many}/{id}`)} }`,
-    ]),
+    ...(names.remove
+      ? [
+          entry(names.remove, [
+            `summary: ${quote(`Delete ${withArticle(noun)}`)}`,
+            `permission: ${rowPermission}`,
+            `input: z.object({ id: z.string() })`,
+            `output: z.object({ id: z.string(), deleted: z.literal(true) })`,
+            `derive: 'delete'`,
+            `emits: ${emits("deleted", ["id", "deleted"])}`,
+            `http: { method: 'DELETE', path: ${quote(`/${many}/{id}`)} }`,
+          ]),
+        ]
+      : []),
   ].join("\n");
   return { names: Object.values(names), source };
 }
@@ -248,6 +258,8 @@ export interface CrudOperationsResult {
   added: string[];
   /** The entities it wrote them for. */
   entities: string[];
+  /** What it left out on purpose, and why. */
+  notes: string[];
   /** What it couldn't do, for the agent to do by hand. */
   problems: string[];
 }
@@ -264,6 +276,7 @@ export async function addMissingCrudOperations(
   const result: CrudOperationsResult = {
     added: [],
     entities: [],
+    notes: [],
     problems: [],
   };
   if (!(await isSubstratStarterProject(appPath))) return result;
@@ -282,15 +295,21 @@ export async function addMissingCrudOperations(
     return result;
   }
   const prefix = model.operations[0]?.name.split("/")[0] || "app";
+  const childrenOf = (parent: string) =>
+    Object.entries(model.entities)
+      .filter(([, def]) => def.parents?.includes(parent))
+      .map(([name]) => name);
 
   const sources: string[] = [];
   const names: string[] = [];
   for (const entity of missing) {
     const def = model.entities[entity];
+    const children = childrenOf(entity);
     const rendered = renderCrudOperations({
       entity,
       fields: def.fields,
       stamps: def.stamps,
+      deletable: children.length === 0,
       permission,
       prefix,
     });
@@ -301,6 +320,11 @@ export async function addMissingCrudOperations(
     sources.push(rendered.source);
     names.push(...rendered.names);
     result.entities.push(entity);
+    if (children.length > 0) {
+      result.notes.push(
+        `\`${entity}\` has no derived delete: ${children.map((c) => `\`${c}\``).join(", ")} rows belong to it, and the platform refuses a delete that would orphan them. Deleting one needs a handler written by hand that also deletes or moves them; write it in the build only if the user asks for it`,
+      );
+    }
   }
   if (sources.length === 0) return result;
 
