@@ -43,6 +43,7 @@ export const SETTING_IDS = {
   neon: "setting-neon",
   enableCloudSandbox: "setting-enable-cloud-sandbox",
   autoApproveNonSchemaSql: "setting-auto-approve-non-schema-sql",
+  substratAutoApproveDesign: "setting-substrat-auto-approve-design",
   enableShellTool: "setting-enable-shell-tool",
   autoApproveSafeMcpTools: "setting-auto-approve-safe-mcp-tools",
   enableSandboxScriptExecution: "setting-enable-sandbox-script-execution",
@@ -473,6 +474,15 @@ export const SETTINGS_SEARCH_INDEX: SearchableSettingItem[] = [
       "allow",
       "consent",
     ],
+    sectionId: SECTION_IDS.agentPermissions,
+    sectionLabel: "Build and Agent Permissions",
+  },
+  {
+    id: SETTING_IDS.substratAutoApproveDesign,
+    label: "Approve Substrat designs automatically",
+    description:
+      "In Substrat apps started from Dyad's starter, approve the design as soon as it checks out",
+    keywords: ["substrat", "design", "approve", "automatic", "spec"],
     sectionId: SECTION_IDS.agentPermissions,
     sectionLabel: "Build and Agent Permissions",
   },
