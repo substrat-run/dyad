@@ -126,6 +126,21 @@ describe("screensOf", () => {
 });
 
 describe("fieldOf", () => {
+  it("reads an integer limited to 0..1 as a yes/no sent as a number", () => {
+    expect(
+      fieldOf("done", { type: "integer", minimum: 0, maximum: 1 }, true),
+    ).toEqual({
+      name: "done",
+      label: "Done",
+      kind: "boolean",
+      numeric: true,
+      required: true,
+    });
+    expect(
+      fieldOf("qty", { type: "integer", minimum: 0, maximum: 10 }, true)?.kind,
+    ).toBe("number");
+  });
+
   it("picks an input for each kind of value", () => {
     expect(fieldOf("due", { type: "string", format: "date" }, true)?.kind).toBe(
       "date",

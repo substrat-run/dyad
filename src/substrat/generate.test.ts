@@ -19,7 +19,11 @@ vi.mock("@/ipc/utils/git_author", () => ({
   getGitAuthor: async () => ({ name: "Dyad", email: "git@dyad.test" }),
 }));
 
-import { appendMigration, generateFromApprovedDesign } from "./generate";
+import {
+  appendMigration,
+  generateFromApprovedDesign,
+  scriptError,
+} from "./generate";
 
 const EMPTY_MIGRATIONS = `import type { SqlMigration } from '@substrat-run/kernel';
 
@@ -31,6 +35,27 @@ const ENTRY = {
   slug: "add-app_notes",
   sql: "CREATE TABLE app_notes (\n  id TEXT PRIMARY KEY NOT NULL\n);",
 };
+
+describe("scriptError", () => {
+  it("keeps the thrown error's own line, not the stack", () => {
+    const stderr = [
+      "file:///x/emit-sql.js:60",
+      "        throw new Error(`emit-sql: ...`);",
+      "",
+      "Error: emit-sql: task.done is z.boolean(), which stores as INTEGER",
+      "    at columnFor (file:///x/emit-sql.js:60:15)",
+      "",
+      "Node.js v24.13.1",
+    ].join("\n");
+    expect(scriptError(stderr)).toBe(
+      "emit-sql: task.done is z.boolean(), which stores as INTEGER",
+    );
+  });
+
+  it("falls back to the output's tail", () => {
+    expect(scriptError("  something odd\n")).toBe("something odd");
+  });
+});
 
 describe("appendMigration", () => {
   it("appends to an empty journal", () => {

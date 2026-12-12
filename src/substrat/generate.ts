@@ -48,7 +48,7 @@ const entries = migrations.map((m) => {
 process.stdout.write(JSON.stringify(planMigration(entities, { entries })));
 `;
 
-type MigrationPlan =
+export type MigrationPlan =
   | { kind: "up-to-date" }
   | { kind: "append"; entry: { version: string; slug: string; sql: string } }
   | { kind: "refused"; reasons: string[] };
@@ -88,6 +88,12 @@ export function appendMigration(
   return `${before}\n${item}\n${source.slice(close)}`;
 }
 
+/** The thrown error's own line out of a script's stderr, else its tail. */
+export function scriptError(stderr: string): string {
+  const thrown = [...stderr.matchAll(/^\w*Error: (.+)$/gm)].pop();
+  return thrown ? thrown[1].trim() : stderr.slice(-OUTPUT_CHARS).trim();
+}
+
 async function exists(filePath: string): Promise<boolean> {
   try {
     await fs.access(filePath);
@@ -97,7 +103,7 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
-async function planMigration(
+export async function planMigration(
   appPath: string,
   signal?: AbortSignal,
 ): Promise<MigrationPlan | { kind: "error"; message: string }> {
@@ -133,10 +139,7 @@ async function planMigration(
     timeoutMs: SCRIPT_TIMEOUT_MS,
   });
   if (result.code !== 0) {
-    return {
-      kind: "error",
-      message: result.stderr.slice(-OUTPUT_CHARS).trim(),
-    };
+    return { kind: "error", message: scriptError(result.stderr) };
   }
   try {
     return JSON.parse(result.stdout) as MigrationPlan;
@@ -218,7 +221,7 @@ const SCREENS_FILE = "app/src/screens.generated.tsx";
 const CRUD_FILE = "app/src/crud.tsx";
 
 /** Reads the model's entities and operations as `screensOf` needs them. */
-async function describeModel(
+export async function describeModel(
   appPath: string,
   signal?: AbortSignal,
 ): Promise<ModelDescription | { error: string }> {

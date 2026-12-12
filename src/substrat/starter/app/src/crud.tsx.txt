@@ -15,6 +15,8 @@ export interface FieldConfig {
   kind: FieldKind;
   required?: boolean;
   nullable?: boolean;
+  /** A yes/no stored as 0/1: the form sends 1 or 0, not true or false. */
+  numeric?: boolean;
   options?: string[];
 }
 
@@ -220,7 +222,7 @@ function toInput(value: unknown, field: FieldConfig): string | boolean {
 }
 
 function fromInput(raw: string | boolean, field: FieldConfig): unknown {
-  if (field.kind === 'boolean') return Boolean(raw);
+  if (field.kind === 'boolean') return field.numeric ? (raw ? 1 : 0) : Boolean(raw);
   const text = String(raw);
   if (text === '') return field.nullable ? null : undefined;
   if (field.kind === 'number') return Number(text);
