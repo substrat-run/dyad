@@ -42,6 +42,8 @@ import { cn } from "@/lib/utils";
 import { useReducedMotionPref } from "@/hooks/useReducedMotion";
 import { useVersionPreview } from "@/hooks/useVersionPreview";
 import { useVersions } from "@/hooks/useVersions";
+import { useSubstratPublishChanges } from "@/hooks/useSubstratPublish";
+import { hasUnpublishedChanges } from "./SubstratPublishChanges";
 import {
   diffVersionIdForState,
   type PreviewEvent,
@@ -229,6 +231,14 @@ export const PreviewToolbar = () => {
   const { problemReport } = useCheckProblems(selectedAppId);
   const { app: selectedApp } = useLoadApp(selectedAppId);
   const isSubstratApp = selectedApp?.appType === "substrat";
+  // A Substrat app with commits its last published version doesn't have.
+  const publishChanges = useSubstratPublishChanges(
+    selectedAppId ?? 0,
+    null,
+    isSubstratApp && selectedAppId != null,
+  );
+  const hasUnpublished =
+    isSubstratApp && hasUnpublishedChanges(publishChanges.data);
 
   const handleOverflowOpenChange = (open: boolean) => {
     setIsOverflowOpen(open);
@@ -407,6 +417,14 @@ export const PreviewToolbar = () => {
           >
             {displayCount}
           </span>
+        )}
+        {mode === "publish" && hasUnpublished && (
+          <span
+            data-testid="publish-unpublished-dot"
+            aria-label={t("preview.unpublishedChanges")}
+            title={t("preview.unpublishedChanges")}
+            className="absolute -top-0.5 -right-0.5 z-20 size-2 rounded-full bg-blue-500"
+          />
         )}
       </>
     );

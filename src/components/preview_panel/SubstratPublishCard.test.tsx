@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SubstratPublishState } from "@/ipc/types";
+import type { SubstratPublishChanges, SubstratPublishState } from "@/ipc/types";
 
 const mocks = vi.hoisted(() => ({
   state: null as unknown as SubstratPublishState,
+  changes: undefined as SubstratPublishChanges | undefined,
+  changesFor: vi.fn(),
   signIn: vi.fn(),
   publish: vi.fn(),
   acknowledge: vi.fn(),
@@ -28,6 +30,14 @@ vi.mock("@/hooks/useSubstratPublish", () => ({
     isFetching: false,
     refetch: vi.fn(),
   }),
+  useSubstratPublishChanges: (
+    _appId: number,
+    versionId: string | null,
+    enabled: boolean,
+  ) => {
+    mocks.changesFor(versionId, enabled);
+    return { data: enabled ? mocks.changes : undefined };
+  },
   useSubstratSignIn: () => ({ mutate: mocks.signIn, isPending: false }),
   useSubstratPublish: () => ({ mutate: mocks.publish, isPending: false }),
   useSubstratAcknowledge: () => ({
@@ -127,6 +137,8 @@ const installed = (): SubstratPublishState => ({
 
 beforeEach(() => {
   mocks.state = signedIn();
+  mocks.changes = undefined;
+  mocks.changesFor.mockReset();
   for (const fn of [
     mocks.signIn,
     mocks.publish,
@@ -311,5 +323,101 @@ describe("SubstratPublishCard", () => {
       { versionId: "01NEW", review: "01OLD:abc" },
       expect.anything(),
     );
+  });
+});
+
+describe("SubstratPublishCard and what isn't published", () => {
+  const live = (): SubstratPublishState => ({
+    ...signedIn(),
+    workspace: "t-5ra4yxscep",
+    live: { versionId: "01LIVE", version: "0.0.3" },
+  });
+
+  it("lists what the live version doesn't have, and offers to publish it", () => {
+    mocks.state = live();
+    mocks.changes = {
+      versionId: "01LIVE",
+      known: true,
+      commits: [
+        { hash: "b2", subject: "Show overdue tasks in red" },
+        { hash: "a1", subject: "Add due dates" },
+      ],
+      moreCommits: 3,
+      uncommitted: true,
+    };
+    render(<SubstratPublishCard appId={3} />);
+    expect(mocks.changesFor).toHaveBeenCalledWith("01LIVE", true);
+    const box = screen.getByTestId("substrat-unpublished");
+    expect(box.textContent).toContain(
+      'substratPublish.changesSince {"version":"0.0.3"}',
+    );
+    expect(box.textContent).toContain("Show overdue tasks in red");
+    expect(box.textContent).toContain(
+      'substratPublish.moreChanges {"count":3}',
+    );
+    expect(box.textContent).toContain("substratPublish.uncommittedChanges");
+    expect(screen.getByTestId("substrat-publish").textContent).toBe(
+      "substratPublish.publishChanges",
+    );
+  });
+
+  it("says when the live version has everything", () => {
+    mocks.state = live();
+    mocks.changes = {
+      versionId: "01LIVE",
+      known: true,
+      commits: [],
+      moreCommits: 0,
+      uncommitted: false,
+    };
+    render(<SubstratPublishCard appId={3} />);
+    expect(screen.getByTestId("substrat-up-to-date")).toBeTruthy();
+    expect(screen.getByTestId("substrat-publish").textContent).toBe(
+      "substratPublish.publish",
+    );
+  });
+
+  it("compares with the version waiting for the user", () => {
+    mocks.state = {
+      ...live(),
+      review: {
+        versionId: "01NEW",
+        version: "0.0.4",
+        text: "diff",
+        needs: ["--ack-permissions"],
+        review: "tok",
+      },
+    };
+    mocks.changes = {
+      versionId: "01NEW",
+      known: true,
+      commits: [{ hash: "c3", subject: "Rename lists" }],
+      moreCommits: 0,
+      uncommitted: false,
+    };
+    render(<SubstratPublishCard appId={3} />);
+    expect(mocks.changesFor).toHaveBeenCalledWith("01NEW", true);
+    expect(screen.getByTestId("substrat-unpublished").textContent).toContain(
+      'substratPublish.changesAfterWaiting {"version":"0.0.4"}',
+    );
+  });
+
+  it("says it can't tell for a version Dyad didn't publish", () => {
+    mocks.state = live();
+    mocks.changes = {
+      versionId: "01LIVE",
+      known: false,
+      commits: [],
+      moreCommits: 0,
+      uncommitted: false,
+    };
+    render(<SubstratPublishCard appId={3} />);
+    expect(screen.getByTestId("substrat-changes-unknown")).toBeTruthy();
+  });
+
+  it("asks nothing before the first publish", () => {
+    render(<SubstratPublishCard appId={3} />);
+    expect(mocks.changesFor).toHaveBeenCalledWith(null, false);
+    expect(screen.queryByTestId("substrat-unpublished")).toBeNull();
   });
 });

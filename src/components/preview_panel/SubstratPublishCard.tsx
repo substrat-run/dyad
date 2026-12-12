@@ -6,12 +6,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   useSubstratAcknowledge,
   useSubstratPublish,
+  useSubstratPublishChanges,
   useSubstratPublishState,
   useSubstratSignIn,
 } from "@/hooks/useSubstratPublish";
 import { type SubstratPublishResult } from "@/ipc/types";
 import { SUBSTRAT_SLUG } from "@/ipc/types/substrat";
 import { SubstratInstallSection } from "./SubstratInstallSection";
+import {
+  SubstratPublishChanges,
+  hasUnpublishedChanges,
+} from "./SubstratPublishChanges";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -37,6 +42,14 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
   const slug = pinned ? data?.slug : (slugInput ?? data?.slug ?? "");
   const slugValid = Boolean(slug && SUBSTRAT_SLUG.test(slug));
   const mutationError = publish.error ?? acknowledge.error ?? signIn.error;
+  // The newest version: the one waiting for the user, else the live one.
+  const compared = data?.review ?? data?.live ?? null;
+  const changes = useSubstratPublishChanges(
+    appId,
+    compared?.versionId ?? null,
+    Boolean(compared),
+  );
+  const unpublished = hasUnpublishedChanges(changes.data);
 
   let body: React.ReactNode;
   if (state.isLoading) {
@@ -163,6 +176,14 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
           )
         )}
 
+        {compared && (
+          <SubstratPublishChanges
+            changes={changes.data}
+            version={compared.version}
+            waiting={Boolean(data.review)}
+          />
+        )}
+
         {data.review && (
           <div
             className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30"
@@ -223,7 +244,9 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
             ? t("substratPublish.publishing")
             : workspace && !data.workspace
               ? t("substratPublish.publishTo", { workspace: workspaceName })
-              : t("substratPublish.publish")}
+              : unpublished
+                ? t("substratPublish.publishChanges")
+                : t("substratPublish.publish")}
         </Button>
 
         {result?.outcome === "published" && !busy && (

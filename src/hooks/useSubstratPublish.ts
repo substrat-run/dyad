@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ipc, type SubstratPublishState } from "@/ipc/types";
 import { queryKeys } from "@/lib/queryKeys";
+import { useVersions } from "./useVersions";
 
 /**
  * Who the Substrat CLI is signed in as, and where the app stands on
@@ -14,6 +15,32 @@ export function useSubstratPublishState(appId: number, enabled: boolean) {
     retry: false,
     refetchOnWindowFocus: false,
     staleTime: 60_000,
+  });
+}
+
+/**
+ * What the app has that `versionId` (else the version Dyad last published)
+ * doesn't. Read from the app's git history, again whenever it gets a commit.
+ */
+export function useSubstratPublishChanges(
+  appId: number,
+  versionId: string | null,
+  enabled: boolean,
+) {
+  const { versions } = useVersions(enabled ? appId : null);
+  const head = versions?.[0]?.oid ?? null;
+  return useQuery({
+    queryKey: queryKeys.substrat.publishChanges({ appId, versionId, head }),
+    queryFn: () =>
+      ipc.substrat.getPublishChanges({
+        appId,
+        ...(versionId ? { versionId } : {}),
+      }),
+    enabled,
+    retry: false,
+    // Uncommitted edits don't move the head: read again on focus.
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 }
 
@@ -39,9 +66,13 @@ export function useSubstratPublish(appId: number) {
       ipc.substrat.publish({ appId, ...input }),
     onSuccess: (result) => store(result.state),
     onSettled: () => {
-      // The workspace pin and the worker entry are committed.
+      // The workspace pin and the worker entry are committed, and the
+      // pushed version's commit recorded.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.versions.list({ appId }),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.substrat.publishChangesAll({ appId }),
       });
     },
   });

@@ -10,6 +10,7 @@ import {
   changeSubstratDomain,
   preparePublish,
   pushToSubstrat,
+  readPublishChanges,
   readPublishState,
   signInToSubstrat,
 } from "@/substrat/publish";
@@ -139,6 +140,11 @@ export function registerSubstratHandlers() {
   createTypedHandler(substratContracts.getPublishState, async (_, input) => {
     const app = await getSubstratApp(input.appId);
     return readPublishState(getDyadAppPath(app.path));
+  });
+
+  createTypedHandler(substratContracts.getPublishChanges, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return readPublishChanges(getDyadAppPath(app.path), input.versionId);
   });
 
   createTypedHandler(substratContracts.signIn, async (_, input) => {

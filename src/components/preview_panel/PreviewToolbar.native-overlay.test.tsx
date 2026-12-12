@@ -30,6 +30,10 @@ vi.mock("@/hooks/useVersions", () => ({
   useVersions: () => ({ versions: [] }),
 }));
 
+vi.mock("@/hooks/useSubstratPublish", () => ({
+  useSubstratPublishChanges: () => ({ data: undefined }),
+}));
+
 vi.mock("@/ipc/types", () => ({
   ipc: {
     previewView: { setOverlayActive: h.setOverlayActive },
