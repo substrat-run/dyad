@@ -114,6 +114,51 @@ export const SubstratReviewSchema = z.object({
 });
 export type SubstratReview = z.infer<typeof SubstratReviewSchema>;
 
+/** The app installed in its workspace, from `substrat dashboard apps`. */
+export const SubstratInstallSchema = z.object({
+  /** The install's scope, which the dashboard's app pages are keyed by. */
+  scopeId: z.string(),
+  name: z.string(),
+  /** The install's page in the dashboard. */
+  dashboardUrl: z.string().nullable(),
+  /** Where its settings are edited in the dashboard. */
+  settingsUrl: z.string().nullable(),
+});
+export type SubstratInstall = z.infer<typeof SubstratInstallSchema>;
+
+/**
+ * A setting the app declares (`substrat.envSpec`), and whether the install
+ * has a value for it. A secret's value never leaves the platform.
+ */
+export const SubstratSettingSchema = z.object({
+  key: z.string(),
+  label: z.string().nullable(),
+  description: z.string().nullable(),
+  group: z.string().nullable(),
+  required: z.boolean(),
+  secret: z.boolean(),
+  set: z.boolean(),
+  /** The value, for a setting that isn't secret. */
+  value: z.string().nullable(),
+});
+export type SubstratSetting = z.infer<typeof SubstratSettingSchema>;
+
+/** A hostname the install answers on, from `substrat hostnames`. */
+export const SubstratHostnameSchema = z.object({
+  hostname: z.string(),
+  surface: z.string(),
+  /** `active`, or e.g. `verifying` while a custom domain's DNS is checked. */
+  status: z.string(),
+  canonical: z.boolean(),
+  /** Whether it is the user's own domain rather than one Substrat minted. */
+  custom: z.boolean(),
+});
+export type SubstratHostname = z.infer<typeof SubstratHostnameSchema>;
+
+/** A fully qualified domain name, e.g. `todo.example.com`. */
+export const SUBSTRAT_DOMAIN =
+  /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
 /** What the Substrat card under Publish shows for one app. */
 export const SubstratPublishStateSchema = z.object({
   signedIn: z.boolean(),
@@ -136,8 +181,24 @@ export const SubstratPublishStateSchema = z.object({
   url: z.string().nullable(),
   /** The Substrat dashboard, where an app is installed. */
   dashboardUrl: z.string().nullable(),
+  /** The workspace's install page in the dashboard, which lists this app. */
+  installUrl: z.string().nullable(),
+  /** The app installed in its workspace, once it is. */
+  install: SubstratInstallSchema.nullable(),
+  /** The settings the installed app declares. */
+  settings: z.array(SubstratSettingSchema),
+  /** The hostnames the installed app answers on. */
+  hostnames: z.array(SubstratHostnameSchema),
 });
 export type SubstratPublishState = z.infer<typeof SubstratPublishStateSchema>;
+
+/** What a domain action did: the CLI's output, and the state after it. */
+export const SubstratDomainResultSchema = z.object({
+  ok: z.boolean(),
+  output: z.string(),
+  state: SubstratPublishStateSchema,
+});
+export type SubstratDomainResult = z.infer<typeof SubstratDomainResultSchema>;
 
 export const SubstratPublishResultSchema = z.object({
   outcome: z.enum(["published", "waiting", "failed"]),
@@ -204,6 +265,36 @@ export const substratContracts = {
       review: z.string().min(1),
     }),
     output: SubstratPublishResultSchema,
+  }),
+  /**
+   * Point the user's own domain at the installed app. It stays pending
+   * until the DNS records the output lists are published.
+   */
+  addDomain: defineContract({
+    channel: "substrat:add-domain",
+    input: z.object({
+      appId: z.number(),
+      domain: z.string().regex(SUBSTRAT_DOMAIN),
+    }),
+    output: SubstratDomainResultSchema,
+  }),
+  /** Check a custom domain's DNS again, and list records still missing. */
+  checkDomain: defineContract({
+    channel: "substrat:check-domain",
+    input: z.object({
+      appId: z.number(),
+      hostname: z.string().regex(SUBSTRAT_DOMAIN),
+    }),
+    output: SubstratDomainResultSchema,
+  }),
+  /** Stop the installed app answering on one of the user's own domains. */
+  removeDomain: defineContract({
+    channel: "substrat:remove-domain",
+    input: z.object({
+      appId: z.number(),
+      hostname: z.string().regex(SUBSTRAT_DOMAIN),
+    }),
+    output: SubstratDomainResultSchema,
   }),
 } as const;
 

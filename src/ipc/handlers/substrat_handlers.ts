@@ -7,6 +7,7 @@ import { getDyadAppPath } from "@/paths/paths";
 import { approveSubstratDesign, readSubstratSpec } from "@/substrat/spec";
 import {
   acknowledgeSubstratPromotion,
+  changeSubstratDomain,
   preparePublish,
   pushToSubstrat,
   readPublishState,
@@ -43,13 +44,13 @@ async function getSubstratApp(appId: number) {
   return app;
 }
 
-/** Apps with a publish or acknowledgement in flight: one at a time. */
+/** Apps with a publish, acknowledgement or domain change in flight. */
 const publishing = new Set<number>();
 
 async function oneAtATime<T>(appId: number, work: () => Promise<T>) {
   if (publishing.has(appId)) {
     throw new DyadError(
-      "This app is already being published.",
+      "Wait for the current Substrat action on this app to finish.",
       DyadErrorKind.Conflict,
     );
   }
@@ -198,5 +199,35 @@ export function registerSubstratHandlers() {
       );
       return result;
     });
+  });
+
+  createTypedHandler(substratContracts.addDomain, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return oneAtATime(input.appId, () =>
+      changeSubstratDomain({
+        appPath: getDyadAppPath(app.path),
+        action: { kind: "add", domain: input.domain },
+      }),
+    );
+  });
+
+  createTypedHandler(substratContracts.checkDomain, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return oneAtATime(input.appId, () =>
+      changeSubstratDomain({
+        appPath: getDyadAppPath(app.path),
+        action: { kind: "check", hostname: input.hostname },
+      }),
+    );
+  });
+
+  createTypedHandler(substratContracts.removeDomain, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return oneAtATime(input.appId, () =>
+      changeSubstratDomain({
+        appPath: getDyadAppPath(app.path),
+        action: { kind: "remove", hostname: input.hostname },
+      }),
+    );
   });
 }
