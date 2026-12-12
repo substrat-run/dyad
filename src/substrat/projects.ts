@@ -18,7 +18,12 @@ import {
   resolveSubstratCliScript,
   runSubstratCli,
 } from "./cli";
-import { parseLoginList, parseWhoami, readPin } from "./publish";
+import {
+  parseJsonArray,
+  parseLoginList,
+  parseWhoami,
+  readPin,
+} from "./publish";
 import { isSubstratProject } from "./scaffold";
 
 const logger = log.scope("substrat_projects");
@@ -106,19 +111,6 @@ function outputOf(result: SubstratCliOutput): string {
     .join("\n")
     .trim()
     .slice(-ERROR_TAIL_CHARS);
-}
-
-/** The JSON array a command printed, ignoring any log lines before it. */
-export function parseJsonArray(output: string): unknown[] | null {
-  const start = output.indexOf("[");
-  const end = output.lastIndexOf("]");
-  if (start < 0 || end < start) return null;
-  try {
-    const parsed = JSON.parse(output.slice(start, end + 1));
-    return Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 interface DeploymentVersion {

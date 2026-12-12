@@ -185,6 +185,11 @@ export const SubstratPublishStateSchema = z.object({
   installUrl: z.string().nullable(),
   /** The app installed in its workspace, once it is. */
   install: SubstratInstallSchema.nullable(),
+  /**
+   * The name the install page lists the app under, while it isn't installed:
+   * the dashboard shows names, not slugs.
+   */
+  catalogName: z.string().nullable(),
   /** The settings the installed app declares. */
   settings: z.array(SubstratSettingSchema),
   /** The hostnames the installed app answers on. */
