@@ -104,6 +104,7 @@ export function getSettingsPersonTelemetryProperties(settings: UserSettings) {
     enableOwnServerDeployment: settings.enableOwnServerDeployment ?? false,
     enableSupabaseSelfHosted: settings.enableSupabaseSelfHosted ?? false,
     enableGitlabPublishing: settings.enableGitlabPublishing ?? false,
+    enableSubstratApps: settings.enableSubstratApps ?? false,
     enableTestRunInPreview: settings.enableTestRunInPreview ?? false,
     enableParallelTestRuns: settings.enableParallelTestRuns ?? false,
     enableAppPreviewDomains: settings.enableAppPreviewDomains ?? false,

@@ -135,7 +135,10 @@ import {
   queueCloudSandboxSnapshotSync,
 } from "../utils/cloud_sandbox_provider";
 import { createFromTemplate } from "./createFromTemplate";
-import { getAppTypeForTemplate } from "@/shared/templates";
+import {
+  canCreateFromTemplate,
+  getAppTypeForTemplate,
+} from "@/shared/templates";
 import { setSubstratApprovedRef } from "@/substrat/scaffold";
 import { getInitialChatModeForNewChat } from "./chat_mode_resolution";
 import { ensureDyadGitignored } from "./gitignoreUtils";
@@ -935,6 +938,12 @@ export function registerAppHandlers() {
       // Create a new app
       const settings = readSettings();
       templateId = settings.selectedTemplateId;
+      if (!canCreateFromTemplate(templateId, settings)) {
+        throw new DyadError(
+          'Substrat apps are an experiment. Turn on "Allow Substrat apps" in Settings → Experiments, or pick another template.',
+          DyadErrorKind.Precondition,
+        );
+      }
       const appType = getAppTypeForTemplate(templateId);
       [app] = await db
         .insert(apps)

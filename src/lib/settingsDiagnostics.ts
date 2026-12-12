@@ -34,6 +34,7 @@ export function getSharedSettingsDiagnostics(settings: UserSettings) {
     enableOwnServerDeployment: settings.enableOwnServerDeployment ?? null,
     enableSupabaseSelfHosted: settings.enableSupabaseSelfHosted ?? null,
     enableGitlabPublishing: settings.enableGitlabPublishing ?? null,
+    enableSubstratApps: settings.enableSubstratApps ?? null,
     enableTestRunInPreview: settings.enableTestRunInPreview ?? null,
     disableSandboxedE2eTests: settings.disableSandboxedE2eTests ?? null,
     enableParallelTestRuns: settings.enableParallelTestRuns ?? null,

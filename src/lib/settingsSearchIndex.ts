@@ -66,6 +66,7 @@ export const SETTING_IDS = {
   enableOwnServerDeployment: "setting-enable-own-server-deployment",
   enableSupabaseSelfHosted: "setting-enable-supabase-self-hosted",
   enableGitlabPublishing: "setting-enable-gitlab-publishing",
+  enableSubstratApps: "setting-enable-substrat-apps",
   enableTestRunInPreview: "setting-enable-test-run-in-preview",
   enableWorktreeIsolation: "setting-enable-worktree-isolation",
   reset: "setting-reset",
@@ -832,6 +833,22 @@ export const SETTINGS_SEARCH_INDEX: SearchableSettingItem[] = [
       "repository",
       "self-hosted",
       "self hosted",
+      "experiment",
+    ],
+    sectionId: SECTION_IDS.experiments,
+    sectionLabel: "Experiments",
+  },
+
+  {
+    id: SETTING_IDS.enableSubstratApps,
+    label: "Allow Substrat apps",
+    description:
+      "Adds the Substrat App template for multi-tenant business apps with tenancy, permissions and audit built in",
+    keywords: [
+      "substrat",
+      "template",
+      "multi-tenant",
+      "business app",
       "experiment",
     ],
     sectionId: SECTION_IDS.experiments,

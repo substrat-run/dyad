@@ -138,6 +138,7 @@ describe("getSessionDebugSettings", () => {
         "enableReviewButton",
         "enableSandboxScriptExecution",
         "enableShellTool",
+        "enableSubstratApps",
         "enableSuggestedPrompts",
         "enableSupabaseSelfHosted",
         "enableSupabaseWriteSqlMigration",

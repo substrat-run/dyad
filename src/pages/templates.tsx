@@ -4,6 +4,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useTemplates } from "@/hooks/useTemplates";
 import { TemplateCard } from "@/components/TemplateCard";
 import { CreateAppDialog } from "@/components/CreateAppDialog";
+import { canCreateFromTemplate } from "@/shared/templates";
 
 const TemplatesPage: React.FC = () => {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -18,11 +19,18 @@ const TemplatesPage: React.FC = () => {
   const handleCreateApp = () => {
     setIsCreateDialogOpen(true);
   };
+  // Templates behind an experiment the user hasn't turned on stay hidden.
+  const availableTemplates =
+    templates?.filter((template) =>
+      canCreateFromTemplate(template.id, settings),
+    ) ?? [];
   // Separate templates into official and community
-  const officialTemplates =
-    templates?.filter((template) => template.isOfficial) || [];
-  const communityTemplates =
-    templates?.filter((template) => !template.isOfficial) || [];
+  const officialTemplates = availableTemplates.filter(
+    (template) => template.isOfficial,
+  );
+  const communityTemplates = availableTemplates.filter(
+    (template) => !template.isOfficial,
+  );
 
   return (
     <div className="min-h-screen px-8 py-4">

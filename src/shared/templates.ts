@@ -109,3 +109,17 @@ export function getAppTypeForTemplate(templateId: string): AppType | null {
       ?.appType ?? null
   );
 }
+
+/**
+ * Whether new apps may be created from `templateId`. Substrat apps sit behind
+ * the experimental `enableSubstratApps` setting; every other template is open.
+ */
+export function canCreateFromTemplate(
+  templateId: string,
+  settings: { enableSubstratApps?: boolean | null } | null | undefined,
+): boolean {
+  return (
+    getAppTypeForTemplate(templateId) !== "substrat" ||
+    !!settings?.enableSubstratApps
+  );
+}

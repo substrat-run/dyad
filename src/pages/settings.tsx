@@ -14,6 +14,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { GitHubIntegration } from "@/components/GitHubIntegration";
 import { GitLabIntegration } from "@/components/GitLabIntegration";
 import { GitLabPublishingExperimentSwitch } from "@/components/GitLabPublishingExperimentSwitch";
+import { SubstratAppsExperimentSwitch } from "@/components/SubstratAppsExperimentSwitch";
 import { VercelIntegration } from "@/components/VercelIntegration";
 import { CloudflareIntegration } from "@/components/CloudflareIntegration";
 import { SupabaseIntegration } from "@/components/SupabaseIntegration";
@@ -328,6 +329,10 @@ export default function SettingsPage() {
 
             <div id={SETTING_IDS.enableGitlabPublishing}>
               <GitLabPublishingExperimentSwitch />
+            </div>
+
+            <div id={SETTING_IDS.enableSubstratApps}>
+              <SubstratAppsExperimentSwitch />
             </div>
 
             <div id={SETTING_IDS.enableMcpToolSearch} className="space-y-1.5">

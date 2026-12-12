@@ -693,6 +693,10 @@ const BaseUserSettingsFields = {
   // explicitly turned on; it gates new GitLab connections only, so an app
   // already linked to GitLab keeps its GitLab card when this is off again.
   enableGitlabPublishing: z.boolean().optional(),
+  // Creating Substrat apps (multi-tenant business apps). Off unless explicitly
+  // turned on while the app type is experimental; it gates new apps only, so
+  // an existing Substrat app keeps working when this is off again.
+  enableSubstratApps: z.boolean().optional(),
   enableTestRunInPreview: z.boolean().optional(),
   // Gives every writable chat its own Git worktree, including an app's first
   // chat, then merges the finished work back automatically.

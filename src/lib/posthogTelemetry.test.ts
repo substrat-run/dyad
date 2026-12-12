@@ -738,6 +738,7 @@ const PERSON_PROPERTY_NAMES = [
   "enableReviewButton",
   "enableSandboxScriptExecution",
   "enableShellTool",
+  "enableSubstratApps",
   "enableSuggestedPrompts",
   "enableSupabaseSelfHosted",
   "enableSupabaseWriteSqlMigration",
