@@ -20,6 +20,7 @@ import { promisify } from "node:util";
 import { registerIpcHandlers } from "./ipc/ipc_host";
 import dotenv from "dotenv";
 import { updateElectronApp, UpdateSourceType } from "update-electron-app";
+import { isSubstratDistribution } from "./distribution";
 import log from "electron-log";
 import {
   getSettingsFilePath,
@@ -675,7 +676,8 @@ export async function onReady() {
   });
 
   logger.info("Auto-update enabled=", settings.enableAutoUpdate);
-  if (settings.enableAutoUpdate) {
+  // Dyad's updates would replace a Substrat build with Dyad's own release.
+  if (settings.enableAutoUpdate && !isSubstratDistribution) {
     // Technically we could just pass the releaseChannel directly to the host,
     // but this is more explicit and falls back to stable if there's an unknown
     // release channel.

@@ -14,7 +14,9 @@ import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
-import { readFileSync } from "fs";
+import { execFileSync } from "child_process";
+import { readFileSync, readdirSync } from "fs";
+import path from "path";
 import { createRequire } from "module";
 
 console.log("AZURE_CODE_SIGNING_DLIB", process.env.AZURE_CODE_SIGNING_DLIB);
@@ -150,6 +152,18 @@ const ignore = (file: string) => {
 const isEndToEndTestBuild = process.env.E2E_TEST_BUILD === "true";
 const isWindowsSigningEnabled = process.env.WINDOWS_SIGN === "true";
 const shouldSkipNativeRebuild = process.env.DYAD_SKIP_NATIVE_REBUILD === "true";
+/**
+ * `DYAD_DISTRIBUTION=substrat`: a build of this fork to hand to people, next to
+ * any Dyad they have. It gets a name, bundle id and data folder of its own (see
+ * `src/distribution.ts`) and no auto-update, which would replace it with
+ * Dyad's own release. Unsigned unless APPLE_TEAM_ID is set.
+ */
+const isSubstratDistribution = process.env.DYAD_DISTRIBUTION === "substrat";
+/** The packaged app's name, and its macOS bundle's. */
+const packagedAppName = isSubstratDistribution ? "Dyad Substrat" : "dyad";
+const shouldSignMac =
+  !isEndToEndTestBuild &&
+  (!isSubstratDistribution || Boolean(process.env.APPLE_TEAM_ID));
 const nativeRebuildModules = [
   "better-sqlite3",
   "node-pty",
@@ -166,6 +180,13 @@ if (isWindowsSigningEnabled && !process.env.AZURE_CODE_SIGNING_DLIB) {
 
 const config: ForgeConfig = {
   packagerConfig: {
+    ...(isSubstratDistribution
+      ? {
+          name: packagedAppName,
+          executableName: "dyad-substrat",
+          appBundleId: "net.substrat.dyad",
+        }
+      : {}),
     // E2E test builds install local file: dependencies as links on Windows.
     // Dereference them so packaging does not require symlink privileges in the temp app.
     // Local file: native packages install as symlinks; dereference them so the
@@ -193,7 +214,7 @@ const config: ForgeConfig = {
     ],
     afterCopyExtraResources: [
       (buildPath, _electronVersion, platform, _arch, callback) => {
-        removeUnusedCopiedResources(buildPath, platform).then(
+        removeUnusedCopiedResources(buildPath, platform, packagedAppName).then(
           () => callback(),
           (error) => callback(error as Error),
         );
@@ -207,7 +228,7 @@ const config: ForgeConfig = {
     ],
     icon: "./assets/icon/logo",
 
-    osxSign: isEndToEndTestBuild
+    osxSign: !shouldSignMac
       ? undefined
       : ({
           identity: process.env.APPLE_TEAM_ID,
@@ -218,7 +239,7 @@ const config: ForgeConfig = {
           // and the cwd scan crashes on broken symlinks like CLAUDE.md)
           preEmbedProvisioningProfile: false,
         } as Record<string, unknown>),
-    osxNotarize: isEndToEndTestBuild
+    osxNotarize: !shouldSignMac
       ? undefined
       : {
           appleId: process.env.APPLE_ID!,
@@ -240,21 +261,52 @@ const config: ForgeConfig = {
         extraModules: nativeRebuildModules,
         force: true,
       },
+  hooks: {
+    // An unsigned Substrat build is signed ad hoc once packaged: Apple silicon
+    // refuses to start an app whose signature no longer matches it, and
+    // packaging edits Info.plist after Electron's own signature.
+    postPackage: async (_forgeConfig, { platform, outputPaths }) => {
+      if (platform !== "darwin" || !isSubstratDistribution || shouldSignMac) {
+        return;
+      }
+      for (const outputPath of outputPaths) {
+        for (const entry of readdirSync(outputPath)) {
+          if (!entry.endsWith(".app")) continue;
+          execFileSync(
+            "codesign",
+            ["--force", "--deep", "--sign", "-", path.join(outputPath, entry)],
+            { stdio: "inherit" },
+          );
+        }
+      }
+    },
+  },
   makers: [
     new MakerSquirrel(
       // @ts-expect-error - incorrect types exported by MakerSquirrel
-      isWindowsSigningEnabled
-        ? {
-            windowsSign,
-            iconUrl:
-              "https://raw.githubusercontent.com/dyad-sh/dyad/main/assets/icon/logo.ico",
-            setupIcon: "./assets/icon/logo.ico",
-          }
-        : {
-            iconUrl:
-              "https://raw.githubusercontent.com/dyad-sh/dyad/main/assets/icon/logo.ico",
-            setupIcon: "./assets/icon/logo.ico",
-          },
+      {
+        // Squirrel installs under its package id: Dyad's own is "dyad".
+        ...(isSubstratDistribution
+          ? {
+              name: "dyad_substrat",
+              exe: "dyad-substrat.exe",
+              setupExe: "Dyad-Substrat-Setup.exe",
+              title: "Dyad Substrat",
+            }
+          : {}),
+        ...(isWindowsSigningEnabled
+          ? {
+              windowsSign,
+              iconUrl:
+                "https://raw.githubusercontent.com/dyad-sh/dyad/main/assets/icon/logo.ico",
+              setupIcon: "./assets/icon/logo.ico",
+            }
+          : {
+              iconUrl:
+                "https://raw.githubusercontent.com/dyad-sh/dyad/main/assets/icon/logo.ico",
+              setupIcon: "./assets/icon/logo.ico",
+            }),
+      },
     ),
     new MakerZIP({}, ["darwin"]),
     new MakerRpm({

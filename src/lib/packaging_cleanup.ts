@@ -448,6 +448,7 @@ async function pruneGitDistribution(
 function getResourcePaths(
   buildPath: string,
   platform: PackagerPlatform,
+  appName: string,
 ): {
   appResourcesPath: string;
   electronLocaleResourcePaths: string[];
@@ -456,14 +457,14 @@ function getResourcePaths(
     return {
       appResourcesPath: path.join(
         buildPath,
-        "dyad.app",
+        `${appName}.app`,
         "Contents",
         "Resources",
       ),
       electronLocaleResourcePaths: [
         path.join(
           buildPath,
-          "dyad.app",
+          `${appName}.app`,
           "Contents",
           "Frameworks",
           "Electron Framework.framework",
@@ -484,10 +485,13 @@ function getResourcePaths(
 export async function removeUnusedCopiedResources(
   buildPath: string,
   platform: PackagerPlatform,
+  /** The packaged app's name: the macOS bundle is `<appName>.app`. */
+  appName = "dyad",
 ): Promise<void> {
   const { appResourcesPath, electronLocaleResourcePaths } = getResourcePaths(
     buildPath,
     platform,
+    appName,
   );
 
   await Promise.all([

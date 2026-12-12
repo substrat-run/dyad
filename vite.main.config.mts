@@ -8,6 +8,10 @@ const nodeBuiltins = builtinModules.flatMap((name) => [name, `node:${name}`]);
 
 // https://vitejs.dev/config
 export default defineConfig(({ forgeConfigSelf }) => ({
+  define: {
+    // Which build this is (see src/distribution.ts and forge.config.ts).
+    __DYAD_DISTRIBUTION__: JSON.stringify(process.env.DYAD_DISTRIBUTION ?? ""),
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
