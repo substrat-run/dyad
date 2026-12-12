@@ -5,6 +5,13 @@ import { apps } from "@/db/schema";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
 import { getDyadAppPath } from "@/paths/paths";
 import { approveSubstratDesign, readSubstratSpec } from "@/substrat/spec";
+import {
+  acknowledgeSubstratPromotion,
+  preparePublish,
+  pushToSubstrat,
+  readPublishState,
+  signInToSubstrat,
+} from "@/substrat/publish";
 import { substratContracts } from "../types/substrat";
 import {
   appOperationCoordinator,
@@ -34,6 +41,24 @@ async function getSubstratApp(appId: number) {
     );
   }
   return app;
+}
+
+/** Apps with a publish or acknowledgement in flight: one at a time. */
+const publishing = new Set<number>();
+
+async function oneAtATime<T>(appId: number, work: () => Promise<T>) {
+  if (publishing.has(appId)) {
+    throw new DyadError(
+      "This app is already being published.",
+      DyadErrorKind.Conflict,
+    );
+  }
+  publishing.add(appId);
+  try {
+    return await work();
+  } finally {
+    publishing.delete(appId);
+  }
 }
 
 export function registerSubstratHandlers() {
@@ -108,5 +133,70 @@ export function registerSubstratHandlers() {
       releaseActorAdmission?.();
       releaseStreamAdmission();
     }
+  });
+
+  createTypedHandler(substratContracts.getPublishState, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return readPublishState(getDyadAppPath(app.path));
+  });
+
+  createTypedHandler(substratContracts.signIn, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return signInToSubstrat(getDyadAppPath(app.path));
+  });
+
+  createTypedHandler(substratContracts.publish, async (_, input) => {
+    const { appId, workspace } = input;
+    const app = await getSubstratApp(appId);
+    const appPath = getDyadAppPath(app.path);
+    return oneAtATime(appId, async () => {
+      // A turn changing files while the push uploads them would publish a
+      // state nobody saw, so no turn may run, or start, until it's done.
+      const releaseStreamAdmission = blockNewStreamsForApp(appId);
+      let releaseActorAdmission: (() => void) | undefined;
+      try {
+        releaseActorAdmission = await beginAppChatActorMutation(appId);
+        const [hasActorStream, hasLegacyStream] = await Promise.all([
+          hasActiveAppChatActors(appId),
+          hasActiveStreamsForApp(appId),
+        ]);
+        if (hasActorStream || hasLegacyStream) {
+          throw new DyadError(
+            "Wait for the AI to finish, or stop it, before publishing.",
+            DyadErrorKind.Precondition,
+          );
+        }
+        await appOperationCoordinator.run(
+          {
+            appId,
+            operation: "substrat-prepare-publish",
+            resources: [readAppResource("app-path"), "repository"],
+            refuseWhenRecording: "publish the app",
+          },
+          () => preparePublish({ appPath, workspace }),
+        );
+        const result = await pushToSubstrat({ appPath, workspace });
+        logger.info(`Published app ${appId} to Substrat: ${result.outcome}`);
+        return result;
+      } finally {
+        releaseActorAdmission?.();
+        releaseStreamAdmission();
+      }
+    });
+  });
+
+  createTypedHandler(substratContracts.acknowledge, async (_, input) => {
+    const app = await getSubstratApp(input.appId);
+    return oneAtATime(input.appId, async () => {
+      const result = await acknowledgeSubstratPromotion({
+        appPath: getDyadAppPath(app.path),
+        versionId: input.versionId,
+        review: input.review,
+      });
+      logger.info(
+        `Acknowledged ${input.versionId} of app ${input.appId}: ${result.outcome}`,
+      );
+      return result;
+    });
   });
 }

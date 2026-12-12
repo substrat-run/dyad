@@ -470,7 +470,11 @@ export type {
   ApproveSubstratDesignResult,
   SubstratApiOperation,
   SubstratPlan,
+  SubstratPublishResult,
+  SubstratPublishState,
+  SubstratReview,
   SubstratSpec,
+  SubstratWorkspace,
 } from "./substrat";
 export type { FreeModelQuotaStatus } from "./free_model_quota";
 

@@ -14,6 +14,7 @@ import { DatabaseSection } from "@/components/preview_panel/DatabaseSection";
 import { DeploymentSection } from "@/components/preview_panel/DeploymentSection";
 import { describeLinkedRemote } from "@/shared/linked_remote";
 import { DeployDialog } from "@/components/preview_panel/DeployDialog";
+import { SubstratPublishCard } from "@/components/preview_panel/SubstratPublishCard";
 
 function GitHubMark() {
   return (
@@ -133,6 +134,10 @@ export const PublishPanel = () => {
           />
         )}
 
+        {app.appType === "substrat" && (
+          <SubstratPublishCard appId={selectedAppId} />
+        )}
+
         {/* Unified Database section - branch selection + migration + env vars when the
             app has a neon project and branch context, otherwise fall back to PortalMigrate
             for portal template apps. Only one is shown. */}
@@ -188,7 +193,10 @@ export const PublishPanel = () => {
           </CardContent>
         </Card>
 
-        <DeploymentSection appId={selectedAppId} app={app} />
+        {/* A Substrat app runs on Substrat, not on Vercel or Cloudflare. */}
+        {app.appType !== "substrat" && (
+          <DeploymentSection appId={selectedAppId} app={app} />
+        )}
       </div>
     </div>
   );
