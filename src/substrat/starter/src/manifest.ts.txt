@@ -35,5 +35,7 @@ export const appManifest = moduleManifest.parse({
   lists: listsDeclaredBy(appOperations, appEntities),
   updatedStamps: updatedStampsOf(appEntities),
   entityStates: entityStatesOf(appEntities),
-  entitlementKey: 'app',
+  // The app's own slug: installing it grants the workspace exactly that key, and an app may
+  // declare no other of its own.
+  entitlementKey: '__ENTITLEMENT_KEY__',
 });

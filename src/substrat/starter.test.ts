@@ -105,7 +105,7 @@ describe("applySubstratStarter", () => {
     expect(permissions).toContain("# Permission snapshot — crm");
     for (const relative of Object.keys(SUBSTRAT_STARTER_FILES)) {
       const text = await readFile(path.join(appPath, relative), "utf8");
-      expect(text).not.toMatch(/__APP_TITLE|__PACKAGE_NAME__/);
+      expect(text).not.toMatch(/__[A-Z_]+__/);
       expect(text).not.toMatch(/bike/i);
     }
   });
@@ -180,6 +180,24 @@ describe("withSubstratStarterPackageJson", () => {
     );
     const again = withSubstratStarterPackageJson(pkg) as any;
     expect(again.scripts.typecheck).toBe(pkg.scripts.typecheck);
+  });
+});
+
+describe("the starter's entitlement key", () => {
+  it("is the app's slug, the key installing it grants", async () => {
+    await writeScaffold();
+    await applySubstratStarter(appPath);
+
+    const pkg = JSON.parse(
+      await readFile(path.join(appPath, "package.json"), "utf8"),
+    );
+    expect(pkg.substrat.slug).toBe("crm");
+    await expect(
+      readFile(path.join(appPath, "src/manifest.ts"), "utf8"),
+    ).resolves.toContain("entitlementKey: 'crm',");
+    await expect(
+      readFile(path.join(appPath, "src/provision.ts"), "utf8"),
+    ).resolves.toContain("export const ENTITLEMENT_KEYS = ['crm'];");
   });
 });
 

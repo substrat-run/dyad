@@ -194,12 +194,17 @@ function escapeHtml(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
-/** A starter file's text, with the app's name filled in. */
+/**
+ * A starter file's text, with the app's name filled in, and its slug as the
+ * entitlement key the platform grants on install.
+ */
 export function renderSubstratStarterFile(
   contents: string,
   appName: string,
+  slug: string = substratSlugFrom(appName) ?? "app",
 ): string {
   return contents
+    .replaceAll("__ENTITLEMENT_KEY__", slug)
     .replaceAll("__APP_TITLE_HTML__", escapeHtml(appName))
     .replaceAll("__APP_TITLE__", JSON.stringify(appName))
     .replaceAll("__PACKAGE_NAME__", appName);
@@ -243,16 +248,22 @@ export async function applySubstratStarter(appPath: string): Promise<void> {
     }
   }
 
+  const starterPkg = withSubstratStarterPackageJson(pkg, appName);
+  const slug = asObject(starterPkg.substrat).slug;
   for (const [relative, contents] of Object.entries(SUBSTRAT_STARTER_FILES)) {
     const target = path.join(appPath, relative);
     await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, renderSubstratStarterFile(contents, appName));
+    await fs.writeFile(
+      target,
+      renderSubstratStarterFile(
+        contents,
+        appName,
+        typeof slug === "string" ? slug : undefined,
+      ),
+    );
   }
 
-  await fs.writeFile(
-    pkgPath,
-    `${JSON.stringify(withSubstratStarterPackageJson(pkg, appName), null, 2)}\n`,
-  );
+  await fs.writeFile(pkgPath, `${JSON.stringify(starterPkg, null, 2)}\n`);
 
   const readmePath = path.join(appPath, "README.md");
   const readme = await readOptional(readmePath);
