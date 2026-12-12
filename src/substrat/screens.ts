@@ -13,6 +13,8 @@ export interface JsonSchema {
   const?: unknown;
   anyOf?: JsonSchema[];
   maxLength?: number;
+  minimum?: number;
+  maximum?: number;
   properties?: Record<string, JsonSchema>;
   required?: string[];
 }
@@ -30,6 +32,8 @@ export interface ModelDescription {
     entity: string | null;
     input: JsonSchema | null;
   }[];
+  /** `APP_PERMISSIONS` from `src/operations.ts`, when it exports one. */
+  permissions?: string[];
 }
 
 export type FieldKind =
@@ -48,6 +52,8 @@ export interface FieldConfig {
   kind: FieldKind;
   required?: boolean;
   nullable?: boolean;
+  /** A yes/no stored as 0/1: the form sends 1 or 0, not true or false. */
+  numeric?: boolean;
   options?: string[];
 }
 
@@ -110,8 +116,12 @@ export function fieldOf(
         return { ...base, kind: "longtext" };
       }
       return { ...base, kind: "text" };
-    case "number":
     case "integer":
+      if (only.minimum === 0 && only.maximum === 1) {
+        return { ...base, kind: "boolean", numeric: true };
+      }
+      return { ...base, kind: "number" };
+    case "number":
       return { ...base, kind: "number" };
     case "boolean":
       return { ...base, kind: "boolean" };
@@ -277,5 +287,6 @@ const out = Object.entries(operations).map(([name, op]) => ({
   entity: entityOf(op),
   input: schema(op.input),
 }));
-process.stdout.write(JSON.stringify({ entities, operations: out }));
+const permissions = Array.isArray(m.operationsModule.APP_PERMISSIONS) ? m.operationsModule.APP_PERMISSIONS : [];
+process.stdout.write(JSON.stringify({ entities, operations: out, permissions }));
 `;
