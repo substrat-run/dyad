@@ -246,6 +246,7 @@ describe("substrat_plan", () => {
     addMissingCrudOperations.mockResolvedValue({
       added: ["app/create-task", "app/list-tasks"],
       entities: ["task"],
+      notes: ["`list` has no derived delete: `task` rows belong to it"],
       problems: [],
     });
     runSubstratDesignCheck.mockResolvedValue({
@@ -259,6 +260,9 @@ describe("substrat_plan", () => {
     expect(addMissingCrudOperations).toHaveBeenCalledWith(appPath, undefined);
     expect(result).toMatch(
       /^Dyad wrote the derived operations of `task` into src\/operations\.ts \(app\/create-task, app\/list-tasks\)/,
+    );
+    expect(result).toContain(
+      "`list` has no derived delete: `task` rows belong to it.",
     );
     expect(result).toContain("Digest: e3ed4cc6e5d2");
   });

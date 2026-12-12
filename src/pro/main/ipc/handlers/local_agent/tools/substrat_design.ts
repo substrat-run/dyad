@@ -108,17 +108,22 @@ const substratPlanSchema = z.object({});
 export function describeCrudOperations({
   added,
   entities,
+  notes = [],
   problems,
 }: {
   added: string[];
   entities: string[];
+  notes?: string[];
   problems: string[];
 }): string {
   const lines: string[] = [];
   if (added.length > 0) {
     lines.push(
-      `Dyad wrote the derived operations of ${entities.map((e) => `\`${e}\``).join(", ")} into src/operations.ts (${added.join(", ")}): list, read, add, change and delete. They are part of the delta below. Don't rewrite them; change one only if the user wants something different.`,
+      `Dyad wrote the derived operations of ${entities.map((e) => `\`${e}\``).join(", ")} into src/operations.ts (${added.join(", ")}). They are part of the delta below. Don't rewrite them; change one only if the user wants something different.`,
     );
+  }
+  for (const note of notes) {
+    lines.push(`${note}.`);
   }
   for (const problem of problems) {
     lines.push(`Dyad couldn't write operations: ${problem}`);
