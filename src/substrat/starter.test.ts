@@ -128,6 +128,26 @@ describe("applySubstratStarter", () => {
 });
 
 describe("withSubstratStarterPackageJson", () => {
+  it("names the app's slug and title, which the scaffold leaves out", () => {
+    const pkg = withSubstratStarterPackageJson(
+      { ...SCAFFOLD_PACKAGE, name: "Substrat Todo" },
+      "Substrat Todo",
+    ) as any;
+    expect(pkg.substrat.slug).toBe("substrat-todo");
+    expect(pkg.substrat.name).toBe("Substrat Todo");
+  });
+
+  it("keeps a slug and title the package already has", () => {
+    const pkg = withSubstratStarterPackageJson(
+      {
+        ...SCAFFOLD_PACKAGE,
+        substrat: { ...SCAFFOLD_PACKAGE.substrat, slug: "crm-x", name: "X" },
+      },
+      "crm",
+    ) as any;
+    expect(pkg.substrat).toMatchObject({ slug: "crm-x", name: "X" });
+  });
+
   it("points the entry and assets at the starter", () => {
     const pkg = withSubstratStarterPackageJson(SCAFFOLD_PACKAGE) as any;
     expect(pkg.substrat.entry).toMatchObject({

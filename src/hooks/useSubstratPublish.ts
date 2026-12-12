@@ -35,8 +35,8 @@ export function useSubstratPublish(appId: number) {
   const store = useStoreState(appId);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (workspace: string) =>
-      ipc.substrat.publish({ appId, workspace }),
+    mutationFn: (input: { workspace: string; slug?: string }) =>
+      ipc.substrat.publish({ appId, ...input }),
     onSuccess: (result) => store(result.state),
     onSettled: () => {
       // The workspace pin and the worker entry are committed.
