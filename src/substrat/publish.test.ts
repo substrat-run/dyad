@@ -12,6 +12,7 @@ vi.mock("./cli", () => ({ runSubstratCli }));
 vi.mock("@/ipc/utils/git_utils", () => ({ execGit, gitCommit }));
 
 import { substratSlugFrom } from "@/ipc/types/substrat";
+import starterPage from "./starter/app/src/App.tsx.txt?raw";
 import {
   acknowledgeSubstratPromotion,
   dashboardUrlFor,
@@ -23,6 +24,7 @@ import {
   pushToSubstrat,
   readPublishState,
   waitsForAPerson,
+  withAllowedSessionCall,
 } from "./publish";
 
 const WHOAMI = `signed in as someone
@@ -198,6 +200,24 @@ describe("substratSlugFrom", () => {
   });
 });
 
+describe("withAllowedSessionCall", () => {
+  /** The starter page as apps started before it marked the call have it. */
+  const unmarked = starterPage
+    .split("\n")
+    .filter((line) => !/boundary-lint-(allow|end) R14/.test(line))
+    .join("\n");
+
+  it("marks the starter's session call exactly as the starter now does", () => {
+    expect(unmarked).not.toBe(starterPage);
+    expect(withAllowedSessionCall(unmarked)).toBe(starterPage);
+  });
+
+  it("leaves a page alone once it is marked, or when it has no such call", () => {
+    expect(withAllowedSessionCall(starterPage)).toBeNull();
+    expect(withAllowedSessionCall("export const x = 1;\n")).toBeNull();
+  });
+});
+
 describe("readPublishState", () => {
   it("reads the slug from the package name when none is set", async () => {
     await fs.writeFile(
@@ -305,6 +325,29 @@ describe("preparePublish", () => {
       path: appPath,
       message: "Publish to the Substrat workspace t-5ra4yxscep",
       paths: ["package.json", "src/worker.generated.ts"],
+    });
+  });
+
+  it("marks an older starter page's session call and commits it too", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    await fs.mkdir(path.join(appPath, "app", "src"), { recursive: true });
+    await fs.writeFile(
+      path.join(appPath, "app", "src", "App.tsx"),
+      starterPage
+        .split("\n")
+        .filter((line) => !/boundary-lint-(allow|end) R14/.test(line))
+        .join("\n"),
+    );
+    cli({ entry: ok("") });
+    execGit.mockResolvedValue({ exitCode: 0, stdout: " M app/src/App.tsx\n" });
+    await preparePublish({ appPath, workspace: "t-5ra4yxscep" });
+    await expect(
+      fs.readFile(path.join(appPath, "app", "src", "App.tsx"), "utf8"),
+    ).resolves.toBe(starterPage);
+    expect(gitCommit).toHaveBeenCalledWith({
+      path: appPath,
+      message: "Prepare the app for publishing",
+      paths: ["package.json", "src/worker.generated.ts", "app/src/App.tsx"],
     });
   });
 
