@@ -19,12 +19,18 @@ const {
   readGitUserName,
   executeExternalLifecycle,
   setPhase,
+  continueBuildingAfterTurn,
 } = vi.hoisted(() => ({
   settings: { substratAutoApproveDesign: undefined as boolean | undefined },
   approveSubstratDesign: vi.fn(),
   readGitUserName: vi.fn(),
   executeExternalLifecycle: vi.fn(),
   setPhase: vi.fn(),
+  continueBuildingAfterTurn: vi.fn(),
+}));
+vi.mock("@/substrat/continue_building", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/substrat/continue_building")>()),
+  continueBuildingAfterTurn,
 }));
 vi.mock("@/main/settings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/main/settings")>()),
@@ -107,6 +113,7 @@ beforeEach(async () => {
   readGitUserName.mockReset().mockResolvedValue("Greta");
   executeExternalLifecycle.mockReset().mockResolvedValue(undefined);
   setPhase.mockReset();
+  continueBuildingAfterTurn.mockReset().mockResolvedValue("dispatched");
 });
 
 /** Makes the app look like one started from Dyad's starter. */
@@ -388,6 +395,16 @@ describe("substrat_plan", () => {
       expect(result).toContain("Dyad approved this design automatically");
       expect(result).toContain("- src/migrations.ts: the migration for `task`");
       expect(result).toContain("Dyad restarted the app");
+      expect(result).toContain("Dyad starts a new turn");
+      expect(continueBuildingAfterTurn).toHaveBeenCalledWith({
+        chatId: 1,
+        appId: 1,
+        prompt: expect.stringContaining(
+          "Dyad approved the design automatically (digest e3ed4cc6e5d2)",
+        ),
+      });
+      // The rest of this turn can't approve again.
+      expect(ctx.substratPhase).toBe("build");
       expect(result).not.toContain("Spec tab");
       expect(ctx.onXmlComplete).toHaveBeenLastCalledWith(
         expect.stringContaining(
@@ -426,6 +443,7 @@ describe("substrat_plan", () => {
       );
       const result = await substratPlanTool.execute({}, ctx);
       expect(setPhase).not.toHaveBeenCalled();
+      expect(continueBuildingAfterTurn).not.toHaveBeenCalled();
       expect(result).toContain(
         "Dyad tried to approve this design automatically and couldn't: Substrat refused the approval.",
       );
