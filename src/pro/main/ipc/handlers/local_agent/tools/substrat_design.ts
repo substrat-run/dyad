@@ -2,7 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import log from "electron-log";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { apps } from "@/db/schema";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
+import {
+  appOperationCoordinator,
+  readAppResource,
+} from "@/ipc/services/app_operation_coordinator";
+import { appRunActorService } from "@/ipc/services/app_run_actor_service";
+import { readSettings } from "@/main/settings";
 import { queueCloudSandboxSnapshotSync } from "@/ipc/utils/cloud_sandbox_provider";
 import { withLock, getFileWriteKey } from "@/ipc/utils/lock_utils";
 import {
@@ -16,7 +25,11 @@ import { runSubstratDesignCheck } from "@/substrat/cli";
 import { addMissingCrudOperations } from "@/substrat/crud_operations";
 import { planMigration } from "@/substrat/generate";
 import { isSubstratStarterProject } from "@/substrat/starter";
-import { withoutApproveCommand } from "@/substrat/spec";
+import {
+  approveSubstratDesign,
+  readGitUserName,
+  withoutApproveCommand,
+} from "@/substrat/spec";
 import {
   ToolDefinition,
   AgentContext,
@@ -131,6 +144,131 @@ export function describeCrudOperations({
   return lines.join("\n\n");
 }
 
+/** What the decisions log says about an approval Dyad made for the user. */
+export const SUBSTRAT_AUTO_APPROVAL_REASON =
+  "Approved automatically by Dyad: the user has turned on approving Substrat designs automatically.";
+
+/**
+ * Whether `substrat_plan` approves an approvable design itself: only in the
+ * design phase of an app started from Dyad's starter, in the app's own
+ * folder (an isolated workspace's approval would be merged, not made), and
+ * while the user hasn't turned the setting off.
+ */
+export function shouldAutoApproveSubstratDesign({
+  ctx,
+  starter,
+}: {
+  ctx: Pick<AgentContext, "appType" | "substratPhase" | "isolatedWorkspace">;
+  starter: boolean;
+}): boolean {
+  return (
+    starter &&
+    isSubstratDesignPhase(ctx) &&
+    !ctx.isolatedWorkspace &&
+    readSettings().substratAutoApproveDesign !== false
+  );
+}
+
+/** The tool result once Dyad has approved the design for the user. */
+export function describeAutoApproval({
+  digest,
+  generated,
+  problems,
+  restartError,
+}: {
+  digest: string;
+  generated: string[];
+  problems: string[];
+  restartError?: string;
+}): string {
+  const parts = [
+    `Dyad approved this design automatically (digest ${digest}): the user has turned on approving Substrat designs automatically. The app is now in its build phase.`,
+  ];
+  if (generated.length > 0) {
+    parts.push(
+      `Dyad generated, and committed, from the approved design:\n${generated
+        .map((line) => `- ${line}`)
+        .join("\n")}`,
+    );
+  }
+  if (problems.length > 0) {
+    parts.push(
+      `Dyad couldn't finish these:\n${problems
+        .map((line) => `- ${line}`)
+        .join("\n")}`,
+    );
+  }
+  parts.push(
+    restartError
+      ? `Dyad couldn't restart the app: ${restartError}. The user can restart it from the preview panel.`
+      : "Dyad restarted the app, so the preview shows the new screens.",
+  );
+  parts.push(
+    [
+      "Now tell the user, in a few sentences and in their language, what the app has: the things they can list, add, change and delete in the preview, and who may do what.",
+      problems.length > 0
+        ? "Say what Dyad couldn't finish, and that you will do it in your next reply."
+        : "Say that anything more they asked for comes next, and ask whether to build it.",
+      "Mention that the design was approved automatically and that they can turn that off in Settings. Then stop: this turn can't change the app any further.",
+    ].join(" "),
+  );
+  return parts.join("\n\n");
+}
+
+async function autoApproveSubstratDesign(
+  ctx: AgentContext,
+  digest: string,
+): Promise<string> {
+  ctx.onXmlStream(
+    '<dyad-status title="Approving the design automatically"></dyad-status>',
+  );
+  const by = (await readGitUserName(ctx.appPath)) ?? "Dyad";
+  const { generated, problems } = await appOperationCoordinator.run(
+    {
+      appId: ctx.appId,
+      operation: "substrat-auto-approve-design",
+      resources: [readAppResource("app-path"), "repository"],
+      signal: ctx.abortSignal,
+      refuseWhenRecording: "approve the design",
+    },
+    () =>
+      approveSubstratDesign({
+        appPath: ctx.appPath,
+        digest,
+        by,
+        why: SUBSTRAT_AUTO_APPROVAL_REASON,
+        signal: ctx.abortSignal,
+      }),
+  );
+  await db
+    .update(apps)
+    .set({ substratPhase: "build" })
+    .where(eq(apps.id, ctx.appId));
+  logger.info(`Approved design ${digest} of app ${ctx.appId} automatically`);
+
+  // The migration and the screens only run after a restart. The approval
+  // stands either way.
+  let restartError: string | undefined;
+  ctx.onXmlStream(
+    '<dyad-status title="Design approved; restarting the app"></dyad-status>',
+  );
+  try {
+    await appRunActorService.executeExternalLifecycle({
+      appId: ctx.runtimeAppId ?? ctx.appId,
+      operation: "restart",
+      abortSignal: ctx.abortSignal,
+    });
+  } catch (error) {
+    restartError = error instanceof Error ? error.message : String(error);
+    logger.warn(`Restart after approving ${digest} failed: ${restartError}`);
+  }
+  const lines = [...generated, ...problems.map((p) => `Not done: ${p}`)];
+  ctx.onXmlComplete(
+    `<dyad-status title="${escapeXmlAttr(`Design ${digest} approved automatically`)}" state="${problems.length > 0 || restartError ? "error" : "finished"}">\n${escapeXmlContent(lines.join("\n"))}\n</dyad-status>`,
+  );
+  return describeAutoApproval({ digest, generated, problems, restartError });
+}
+
 export const substratPlanTool: ToolDefinition<
   z.infer<typeof substratPlanSchema>
 > = {
@@ -177,7 +315,8 @@ export const substratPlanTool: ToolDefinition<
 
     // Approval generates the migration: a model it can't migrate would only
     // fail after the user approved it, so say so now.
-    if (await isSubstratStarterProject(ctx.appPath)) {
+    const starter = await isSubstratStarterProject(ctx.appPath);
+    if (starter) {
       const migration = await planMigration(ctx.appPath, ctx.abortSignal);
       if (migration.kind === "error") {
         const body = `The database migration can't be planned from this model:\n\n${migration.message}`;
@@ -202,6 +341,24 @@ export const substratPlanTool: ToolDefinition<
       return withCrudNote(
         `${delta}\n\nThe model is what the user last approved: there is nothing to approve.`,
       );
+    }
+    if (shouldAutoApproveSubstratDesign({ ctx, starter })) {
+      try {
+        return withCrudNote(
+          `${delta}\n\n${await autoApproveSubstratDesign(ctx, result.digest)}`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn(
+          `Automatic approval of ${result.digest} failed: ${message}`,
+        );
+        ctx.onXmlComplete(
+          `<dyad-status title="The design couldn't be approved automatically" state="error">\n${escapeXmlContent(message)}\n</dyad-status>`,
+        );
+        return withCrudNote(
+          `${delta}\n\nDigest: ${result.digest}. Spec-version impact: ${result.bump}.\n\nDyad tried to approve this design automatically and couldn't: ${message}\n\nWalk the user through the delta and tell them they can approve it in the Spec tab of Dyad's preview panel. Never run \`substrat plan --approve\`.`,
+        );
+      }
     }
     const next = isSubstratDesignPhase(ctx)
       ? "Walk the user through this delta in their own words, above all who is denied what, and stop. The user approves the design themselves, in the Spec tab of Dyad's preview panel; never run `substrat plan --approve`."

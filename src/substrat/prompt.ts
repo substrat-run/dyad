@@ -124,8 +124,8 @@ export const SUBSTRAT_REFERENCE_DESIGN_RULES = `# Designing this app's model
  */
 export const SUBSTRAT_STARTER_BUILD_PHASE_RULES = `# The design is approved: the page already works
 
-- The user approved the design in Dyad's Spec tab: \`spec/concept.md\` and the
-  model are what they agreed to.
+- The user approved the design, in Dyad's Spec tab or automatically through
+  their setting: \`spec/concept.md\` and the model are what they agreed to.
 - When the design was approved, Dyad generated and committed the database
   migration (\`src/migrations.ts\`), the worker entry
   (\`src/worker.generated.ts\`), the typed API client
