@@ -1,0 +1,16 @@
+import { operationsFor, type ModuleRegistration } from '@substrat-run/kernel';
+import { appOperations } from './operations.js';
+import { appManifest } from './manifest.js';
+import { appMigrations } from './migrations.js';
+
+/**
+ * The handlers, bound to the declared operations. A derived operation (`derive: …`) needs none;
+ * an authored one is listed here by its name.
+ */
+const bound = operationsFor(appOperations)({});
+
+export const appModule: ModuleRegistration = {
+  manifest: appManifest,
+  migrations: appMigrations,
+  ...bound,
+};
