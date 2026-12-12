@@ -1,0 +1,7 @@
+import type { SqlMigration } from '@substrat-run/kernel';
+
+/**
+ * The app's tables, append-only: once a version has shipped, add a new one, never edit it.
+ * Dyad appends the next entry from the model (`src/entities.ts`) when the design is approved.
+ */
+export const appMigrations: SqlMigration[] = [];

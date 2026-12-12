@@ -1,0 +1,30 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+// The app's screens, built into app/dist, which `substrat serve` serves beside the API
+// (`substrat.runtimeNeeds.assets` in package.json), so the page and `/api` share one origin.
+//
+// `pnpm dev` builds in development mode and keeps rebuilding (`web:watch`) into the directory
+// the server is already serving: the same file names, overwritten in place, so a change shows
+// on the next reload without a restart. A production build (`substrat push`) hashes its names.
+export default defineConfig(({ mode }) => {
+  const dev = mode === 'development';
+  return {
+    plugins: [react()],
+    build: {
+      outDir: 'dist',
+      emptyOutDir: !dev,
+      ...(dev
+        ? {
+            rollupOptions: {
+              output: {
+                entryFileNames: 'assets/[name].js',
+                chunkFileNames: 'assets/[name].js',
+                assetFileNames: 'assets/[name][extname]',
+              },
+            },
+          }
+        : {}),
+    },
+  };
+});

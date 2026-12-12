@@ -1,0 +1,21 @@
+import type { Me } from './App';
+
+/**
+ * The app's screens, shown once someone is signed in. Call the API through the generated
+ * client, never a `fetch` you write:
+ *
+ *   import { createClient } from './api.generated';
+ *   const api = createClient();
+ *   const page = await api.listNotes();   // page.entries, and api.follow(page.next) for more
+ *
+ * `substrat client` writes `./api.generated.ts` from the model; run it again after changing an
+ * operation.
+ */
+export function Screens({ me }: { me: Me }) {
+  return (
+    <section>
+      <h1>Welcome, {me.display ?? me.email ?? 'there'}</h1>
+      <p className="muted">The app's screens appear here once they are built.</p>
+    </section>
+  );
+}
