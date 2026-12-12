@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   runSubstratDesignCheck: vi.fn(),
 }));
 vi.mock("./cli", () => mocks);
+const generate = vi.hoisted(() => ({ generateFromApprovedDesign: vi.fn() }));
+vi.mock("./generate", () => generate);
 // Commits carry Dyad's identity, which would otherwise ask GitHub for it.
 vi.mock("@/ipc/utils/git_author", () => ({
   getGitAuthor: async () => ({ name: "Dyad", email: "git@dyad.test" }),
@@ -53,6 +55,11 @@ const DELTA = {
 
 beforeEach(async () => {
   for (const mock of Object.values(mocks)) mock.mockReset();
+  generate.generateFromApprovedDesign.mockReset();
+  generate.generateFromApprovedDesign.mockResolvedValue({
+    generated: [],
+    problems: [],
+  });
   appPath = await mkdtemp(path.join(os.tmpdir(), "dyad-substrat-spec-"));
   await git("init");
   await mkdir(path.join(appPath, "spec"));
@@ -147,6 +154,14 @@ describe("readSubstratSpec", () => {
 
 describe("approveSubstratDesign", () => {
   const input = () => ({ appPath, digest: "e3ed", by: "Greta", why: "Fits" });
+  /** What `plan --approve` does: append the decisions-log entry. */
+  const approveWritesLogEntry = async () => {
+    await writeFile(
+      path.join(appPath, "spec", "concept.md"),
+      "# Loan desk\n- Approved by Greta\n",
+    );
+    return cli(0);
+  };
 
   it("records the approval, commits it and moves the approved ref", async () => {
     await writeFile(
@@ -189,6 +204,39 @@ describe("approveSubstratDesign", () => {
     expect(
       await readFile(path.join(appPath, "spec", "concept.md"), "utf8"),
     ).toContain("Approved by Greta");
+  });
+
+  it("generates from the approved design and says what is left", async () => {
+    mocks.runSubstratDesignCheck.mockResolvedValue(DELTA);
+    mocks.runSubstratCli.mockImplementation(approveWritesLogEntry);
+    generate.generateFromApprovedDesign.mockResolvedValue({
+      generated: ["migration `0001-add-app_loans`"],
+      problems: ["`substrat client` failed"],
+    });
+
+    const result = await approveSubstratDesign(input());
+
+    expect(generate.generateFromApprovedDesign).toHaveBeenCalledWith({
+      appPath,
+      signal: undefined,
+    });
+    expect(result).toMatchObject({
+      generated: ["migration `0001-add-app_loans`"],
+      problems: ["`substrat client` failed"],
+    });
+    expect(await approvedRef()).toBe(result.commitHash);
+  });
+
+  it("keeps the approval when generating fails", async () => {
+    mocks.runSubstratDesignCheck.mockResolvedValue(DELTA);
+    mocks.runSubstratCli.mockImplementation(approveWritesLogEntry);
+    generate.generateFromApprovedDesign.mockRejectedValue(new Error("boom"));
+
+    const result = await approveSubstratDesign(input());
+
+    expect(await approvedRef()).toBe(result.commitHash);
+    expect(result.generated).toEqual([]);
+    expect(result.problems).toEqual([expect.stringContaining("boom")]);
   });
 
   it("refuses a delta that changed after the user read it", async () => {

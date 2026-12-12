@@ -32,7 +32,7 @@ const FULL_ERROR_CHARS = 8_000;
  * past the project's `packageManager` pin like the dev server (see
  * `getSubstratDevEnv`).
  */
-function getSubstratCliEnv(): NodeJS.ProcessEnv {
+export function getSubstratCliEnv(): NodeJS.ProcessEnv {
   return { ...getPackageManagerCommandEnv(), pnpm_config_pm_on_fail: "ignore" };
 }
 
@@ -241,6 +241,16 @@ async function failureOutput({
     : output;
 }
 
+/**
+ * `substrat surface` refuses a model with no entities ("exports 0 emitted
+ * models"), which is where every app Dyad's starter creates begins.
+ */
+function isEmptyModel(result: SpawnStreamingResult): boolean {
+  return /\bexports 0 emitted models\b/.test(
+    `${result.stdout}\n${result.stderr}`,
+  );
+}
+
 /** What `substrat plan --json` answers, as far as Dyad reads it. */
 interface PlanJson {
   digest?: unknown;
@@ -285,6 +295,11 @@ export async function runSubstratDesignCheck({
   const steps: string[][] = [["surface"], ["concept", "sync"]];
   for (const args of steps) {
     const result = await runSubstratCli({ appPath, args, signal });
+    if (result.code !== 0 && args[0] === "surface" && isEmptyModel(result)) {
+      // A new app has no entities yet; there is nothing to emit, and the
+      // starter's checked-in artifacts already describe the empty model.
+      continue;
+    }
     if (result.code !== 0) {
       return {
         ok: false,
