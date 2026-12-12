@@ -4,10 +4,15 @@ import { promises as fs } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentContext } from "./types";
 
-const { runSubstratDesignCheck } = vi.hoisted(() => ({
-  runSubstratDesignCheck: vi.fn(),
-}));
+const { runSubstratDesignCheck, addMissingCrudOperations, planMigration } =
+  vi.hoisted(() => ({
+    runSubstratDesignCheck: vi.fn(),
+    addMissingCrudOperations: vi.fn(),
+    planMigration: vi.fn(),
+  }));
 vi.mock("@/substrat/cli", () => ({ runSubstratDesignCheck }));
+vi.mock("@/substrat/crud_operations", () => ({ addMissingCrudOperations }));
+vi.mock("@/substrat/generate", () => ({ planMigration }));
 vi.mock("@/ipc/utils/cloud_sandbox_provider", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/ipc/utils/cloud_sandbox_provider")
@@ -46,6 +51,10 @@ beforeEach(async () => {
     onXmlComplete: vi.fn(),
   } as unknown as AgentContext;
   runSubstratDesignCheck.mockReset();
+  addMissingCrudOperations
+    .mockReset()
+    .mockResolvedValue({ added: [], entities: [], problems: [] });
+  planMigration.mockReset().mockResolvedValue({ kind: "up-to-date" });
 });
 
 afterEach(async () => {
@@ -231,5 +240,61 @@ describe("substrat_plan", () => {
     expect(ctx.onXmlComplete).toHaveBeenCalledWith(
       expect.stringContaining('state="error"'),
     );
+  });
+
+  it("tells the agent which operations Dyad wrote before the check", async () => {
+    addMissingCrudOperations.mockResolvedValue({
+      added: ["app/create-task", "app/list-tasks"],
+      entities: ["task"],
+      problems: [],
+    });
+    runSubstratDesignCheck.mockResolvedValue({
+      ok: true,
+      markdown: delta,
+      digest: "e3ed4cc6e5d2",
+      bump: "minor",
+      approvable: true,
+    });
+    const result = await substratPlanTool.execute({}, ctx);
+    expect(addMissingCrudOperations).toHaveBeenCalledWith(appPath, undefined);
+    expect(result).toMatch(
+      /^Dyad wrote the derived operations of `task` into src\/operations\.ts \(app\/create-task, app\/list-tasks\)/,
+    );
+    expect(result).toContain("Digest: e3ed4cc6e5d2");
+  });
+
+  it("stops a starter design whose migration can't be generated", async () => {
+    await fs.mkdir(path.join(appPath, "app", "src"), { recursive: true });
+    await fs.writeFile(path.join(appPath, "app", "src", "screens.tsx"), "");
+    runSubstratDesignCheck.mockResolvedValue({
+      ok: true,
+      markdown: delta,
+      digest: "e3ed4cc6e5d2",
+      bump: "minor",
+      approvable: true,
+    });
+    planMigration.mockResolvedValue({
+      kind: "error",
+      message:
+        "emit-sql: task.completed is z.boolean(), which stores as INTEGER",
+    });
+    const result = await substratPlanTool.execute({}, ctx);
+    expect(result).toContain("task.completed is z.boolean()");
+    expect(result).not.toContain("Digest:");
+    expect(ctx.onXmlComplete).toHaveBeenCalledWith(
+      expect.stringContaining('state="error"'),
+    );
+  });
+
+  it("leaves other apps' migrations to their own tools", async () => {
+    runSubstratDesignCheck.mockResolvedValue({
+      ok: true,
+      markdown: delta,
+      digest: "e3ed4cc6e5d2",
+      bump: "minor",
+      approvable: true,
+    });
+    await substratPlanTool.execute({}, ctx);
+    expect(planMigration).not.toHaveBeenCalled();
   });
 });

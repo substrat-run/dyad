@@ -55,26 +55,46 @@ export const SUBSTRAT_STARTER_DESIGN_RULES = `# Designing this app's model
   in \`src/operations.ts\`), one role (\`owner\`, in \`src/provision.ts\`) and no
   entities. There is no reference vertical to reshape: declare the user's
   model from scratch.
-- Declare the entities in \`src/entities.ts\` (\`appEntities\`) and the
-  operations in \`src/operations.ts\` (\`appOperations\`), and keep those
-  export names: the rest of the project is wired to them. \`src/model.ts\` and
-  \`src/manifest.ts\` are derived from them; leave them as they are. A new
-  permission goes in \`APP_PERMISSIONS\` with its description, and is granted
-  to a role in \`src/provision.ts\`.
-- Derive every operation you can. An operation with \`derive: 'create' |
-  'list' | 'get' | 'update' | 'delete' | 'archive' | 'unarchive' | 'trash' |
-  'restore' | 'trashed'\` gets its handler from the model, so the build writes
-  nothing for it. Declare an operation without \`derive\` only for behaviour a
-  derived one can't have.
-- What a derived operation needs, or \`substrat_plan\` refuses it: \`create\`,
-  \`update\` and \`delete\` declare \`emits\`; \`update\` and \`delete\` check the
-  permission on the row (\`permission: { key, entity, idFrom: 'id' }\`);
-  \`update\` declares \`concurrency\`; \`list\` declares \`paged\`. Give each entity
-  \`stamps\` for its created and updated times.
-- Give every operation the screens will call an \`http\` binding: when the
-  design is approved, Dyad writes the screens' typed API client from them.
-- The example below is a complete, working model of notes. Follow its shape;
-  you don't need to read \`node_modules\` to learn the syntax.
+- Declare the entities in \`src/entities.ts\` (\`appEntities\`) and keep
+  that export name, and \`appOperations\` in \`src/operations.ts\`: the rest
+  of the project is wired to them. \`src/model.ts\` and \`src/manifest.ts\`
+  are derived from them; leave them as they are. A new permission goes in
+  \`APP_PERMISSIONS\` with its description, and is granted to a role in
+  \`src/provision.ts\`.
+- Each entity: a \`table\` prefixed \`app_\`, \`id: z.string()\`, and
+  \`created_at\`/\`updated_at\` strings declared as its \`stamps\`, as in the
+  example. A column is \`z.string()\` (text, dates and times as ISO-8601) or
+  \`z.number()\`; add \`.nullable()\` when it may be empty. A yes/no column is
+  \`z.number().int().min(0).max(1)\` (0 or 1, shown as a checkbox), never
+  \`z.boolean()\`: the database stores it as an integer, and the migration
+  can't be generated from a boolean column. Don't declare a column
+  \`z.enum([...])\`: Substrat reads an enum as a lifecycle state, and the
+  derived add and change operations refuse it. A choice from a fixed set
+  (a priority, a category) is a \`z.string()\`, with the choices named in
+  \`spec/concept.md\`.
+- You don't write the usual operations. When you run \`substrat_plan\`, Dyad
+  writes the five derived ones (list, read, add, change, delete) into
+  \`src/operations.ts\` for every entity that has no operation yet, and they
+  are part of the delta the user approves. So declare the entities, run
+  \`substrat_plan\`, and leave those operations as Dyad wrote them.
+- Write an operation yourself only for behaviour those five don't have, and
+  derive it when you can (\`derive: 'archive' | 'unarchive' | 'trash' |
+  'restore' | 'trashed'\` and the five above get their handler from the
+  model, so the build writes nothing for them). Follow the shape of the
+  generated ones: names \`app/<verb>-<noun>\`; \`http\` paths without
+  \`/api\` (\`/notes/{id}\`, the platform adds the prefix); \`create\`,
+  \`update\` and \`delete\` declare \`emits\`; \`update\` and \`delete\`
+  check the permission on the row (\`permission: { key, entity, idFrom:
+  'id' }\`) and \`update\` declares \`concurrency\`; every field an \`update\`
+  (PATCH) takes, other than \`id\`, is optional; \`list\` declares \`paged\`.
+  Give every operation the screens will call an \`http\` binding: the
+  screens' typed API client is written from them.
+- If an entity must not have all five (read-only, say), write its operations
+  yourself before running \`substrat_plan\`; Dyad only adds them to an entity
+  with none.
+- The example below is a complete, working model of notes, with the
+  operations exactly as Dyad writes them. You don't need to read
+  \`node_modules\` to learn the syntax.
 
 \`\`\`ts
 // src/entities.ts
@@ -82,7 +102,7 @@ ${exampleEntitiesTs.trim()}
 \`\`\`
 
 \`\`\`ts
-// src/operations.ts
+// src/operations.ts, after substrat_plan
 ${exampleOperationsTs.trim()}
 \`\`\``;
 

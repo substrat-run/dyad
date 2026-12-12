@@ -79,7 +79,8 @@ export const SUBSTRAT_STARTER_DEV_DEPENDENCIES: Readonly<
 const STARTER_NOTE = `> **This project was started by Dyad from an empty starter.** There is no reference
 > vertical in \`src/\`: the bike-repair shop the text below mentions is not in this project,
 > and where it says to reshape the reference, declare the model from scratch in
-> \`src/entities.ts\` and \`src/operations.ts\` instead. Names like \`bikeShopOperations\` below
+> \`src/entities.ts\` and \`src/operations.ts\` instead (Dyad writes each entity's list, read,
+> add, change and delete operations when the design is checked). Names like \`bikeShopOperations\` below
 > are illustrations; this app's are \`appEntities\` and \`appOperations\`, and its screens are
 > in \`app/src/\`.
 `;

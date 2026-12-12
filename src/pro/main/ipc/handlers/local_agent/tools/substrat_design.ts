@@ -13,6 +13,9 @@ import {
   normalizeSubstratDesignPath,
 } from "@/substrat/design";
 import { runSubstratDesignCheck } from "@/substrat/cli";
+import { addMissingCrudOperations } from "@/substrat/crud_operations";
+import { planMigration } from "@/substrat/generate";
+import { isSubstratStarterProject } from "@/substrat/starter";
 import { withoutApproveCommand } from "@/substrat/spec";
 import {
   ToolDefinition,
@@ -101,6 +104,28 @@ export const writeSubstratSpecTool: ToolDefinition<
 
 const substratPlanSchema = z.object({});
 
+/** What Dyad wrote into src/operations.ts before the check, for the agent. */
+export function describeCrudOperations({
+  added,
+  entities,
+  problems,
+}: {
+  added: string[];
+  entities: string[];
+  problems: string[];
+}): string {
+  const lines: string[] = [];
+  if (added.length > 0) {
+    lines.push(
+      `Dyad wrote the derived operations of ${entities.map((e) => `\`${e}\``).join(", ")} into src/operations.ts (${added.join(", ")}): list, read, add, change and delete. They are part of the delta below. Don't rewrite them; change one only if the user wants something different.`,
+    );
+  }
+  for (const problem of problems) {
+    lines.push(`Dyad couldn't write operations: ${problem}`);
+  }
+  return lines.join("\n\n");
+}
+
 export const substratPlanTool: ToolDefinition<
   z.infer<typeof substratPlanSchema>
 > = {
@@ -125,6 +150,11 @@ export const substratPlanTool: ToolDefinition<
     ctx.onXmlStream(
       '<dyad-status title="Checking the design (substrat plan)"></dyad-status>',
     );
+    const crud = await addMissingCrudOperations(ctx.appPath, ctx.abortSignal);
+    const crudNote = describeCrudOperations(crud);
+    const withCrudNote = (text: string) =>
+      crudNote ? `${crudNote}\n\n${text}` : text;
+
     const result = await runSubstratDesignCheck({
       appPath: ctx.appPath,
       signal: ctx.abortSignal,
@@ -135,7 +165,24 @@ export const substratPlanTool: ToolDefinition<
       ctx.onXmlComplete(
         `<dyad-status title="${escapeXmlAttr(`${result.step} failed`)}" state="error">\n${escapeXmlContent(body)}\n</dyad-status>`,
       );
-      return `${body}\n\nThis is usually the model not compiling. Fix the model and run substrat_plan again.`;
+      return withCrudNote(
+        `${body}\n\nThis is usually the model not compiling. Fix the model and run substrat_plan again.`,
+      );
+    }
+
+    // Approval generates the migration: a model it can't migrate would only
+    // fail after the user approved it, so say so now.
+    if (await isSubstratStarterProject(ctx.appPath)) {
+      const migration = await planMigration(ctx.appPath, ctx.abortSignal);
+      if (migration.kind === "error") {
+        const body = `The database migration can't be planned from this model:\n\n${migration.message}`;
+        ctx.onXmlComplete(
+          `<dyad-status title="Migration can't be planned" state="error">\n${escapeXmlContent(body)}\n</dyad-status>`,
+        );
+        return withCrudNote(
+          `${body}\n\nFix the entities in src/entities.ts and run substrat_plan again. Don't show the user a delta until it passes.`,
+        );
+      }
     }
 
     const delta = withoutApproveCommand(result.markdown);
@@ -147,11 +194,15 @@ export const substratPlanTool: ToolDefinition<
     );
 
     if (!result.approvable) {
-      return `${delta}\n\nThe model is what the user last approved: there is nothing to approve.`;
+      return withCrudNote(
+        `${delta}\n\nThe model is what the user last approved: there is nothing to approve.`,
+      );
     }
     const next = isSubstratDesignPhase(ctx)
       ? "Walk the user through this delta in their own words, above all who is denied what, and stop. The user approves the design themselves, in the Spec tab of Dyad's preview panel; never run `substrat plan --approve`."
       : "Show the user this delta. They approve it themselves, in the Spec tab of Dyad's preview panel; never run `substrat plan --approve`.";
-    return `${delta}\n\nDigest: ${result.digest}. Spec-version impact: ${result.bump}.\n\n${next}`;
+    return withCrudNote(
+      `${delta}\n\nDigest: ${result.digest}. Spec-version impact: ${result.bump}.\n\n${next}`,
+    );
   },
 };
