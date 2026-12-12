@@ -33,10 +33,11 @@ export function SubstratInstallSection({
 
   if (!install) {
     const target = state.installUrl ?? state.dashboardUrl;
+    const name = state.catalogName ?? state.slug ?? "";
     return (
       <div className="space-y-2 text-sm" data-testid="substrat-not-installed">
         <p className="text-muted-foreground">
-          {t("substratPublish.notInstalled")}
+          {t("substratPublish.notInstalled", { name })}
         </p>
         {target && (
           <Button
@@ -54,7 +55,7 @@ export function SubstratInstallSection({
         )}
         {state.installUrl && (
           <p className="text-xs text-muted-foreground">
-            {t("substratPublish.installHelp", { slug: state.slug })}
+            {t("substratPublish.installHelp", { name, slug: state.slug })}
           </p>
         )}
       </div>

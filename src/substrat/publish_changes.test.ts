@@ -56,6 +56,7 @@ function platform({
       }),
     ),
     "dashboard apps": ok(JSON.stringify({ entries: [] })),
+    "dashboard catalog": ok(JSON.stringify([])),
     "promote todo --review-only": ok(
       JSON.stringify({
         incoming: { versionId: waiting, version: "0.0.2" },

@@ -69,6 +69,7 @@ const signedIn = (): SubstratPublishState => ({
   dashboardUrl: "https://app.substrat.net",
   installUrl: null,
   install: null,
+  catalogName: null,
   settings: [],
   hostnames: [],
 });
@@ -219,7 +220,9 @@ describe("SubstratPublishCard", () => {
       live: { versionId: "01OLD", version: "0.0.0" },
     };
     render(<SubstratPublishCard appId={3} />);
-    expect(screen.getByText("substratPublish.notInstalled")).toBeTruthy();
+    expect(
+      screen.getByText(/^substratPublish\.notInstalled .*dyad-publish-test/),
+    ).toBeTruthy();
     fireEvent.click(screen.getByText("substratPublish.openDashboard"));
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(
       "https://app.substrat.net",

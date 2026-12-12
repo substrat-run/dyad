@@ -106,6 +106,37 @@ export function parseJsonOutput(output: string): unknown {
   }
 }
 
+/** The JSON array a command printed, ignoring any log lines before it. */
+export function parseJsonArray(output: string): unknown[] | null {
+  const start = output.indexOf("[");
+  const end = output.lastIndexOf("]");
+  if (start < 0 || end < start) return null;
+  try {
+    const parsed = JSON.parse(output.slice(start, end + 1));
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The name the install page lists the app under, from `substrat dashboard
+ * catalog`: the dashboard shows names, not slugs, and a workspace's own apps
+ * can look alike.
+ */
+export function parseCatalogName(
+  output: string,
+  { workspace, slug }: { workspace: string; slug: string },
+): string | null {
+  const entry = parseJsonArray(output)?.find(
+    (candidate) =>
+      (candidate as { slug?: unknown } | null)?.slug === `${workspace}/${slug}`,
+  ) as { name?: unknown } | undefined;
+  return typeof entry?.name === "string" && entry.name.trim()
+    ? entry.name.trim()
+    : null;
+}
+
 interface StatusJson {
   prod?: { versionId?: string; version?: string } | null;
   waiting?: { versionId?: string; version?: string } | null;
@@ -342,6 +373,7 @@ export async function readPublishState(
     dashboardUrl: null,
     installUrl: null,
     install: null,
+    catalogName: null,
     settings: [],
     hostnames: [],
   };
@@ -409,7 +441,7 @@ export async function readPublishState(
       : null;
   state.install = installed?.install ?? null;
   state.url = installed?.url ?? null;
-  const [review, settings, hostnames] = await Promise.all([
+  const [review, settings, hostnames, catalogName] = await Promise.all([
     statusJson?.waiting?.versionId
       ? readReview({ appPath, slug, workspace, signal })
       : null,
@@ -430,11 +462,37 @@ export async function readPublishState(
           signal,
         })
       : [],
+    installed || !state.live
+      ? null
+      : readCatalogName({ appPath, workspace, slug, signal }),
   ]);
+  state.catalogName = catalogName;
   state.review = review;
   state.settings = settings;
   state.hostnames = hostnames;
   return state;
+}
+
+/** The app's name on the install page; null when it can't be read. */
+async function readCatalogName({
+  appPath,
+  workspace,
+  slug,
+  signal,
+}: {
+  appPath: string;
+  workspace: string;
+  slug: string;
+  signal?: AbortSignal;
+}): Promise<string | null> {
+  const result = await runSubstratCli({
+    appPath,
+    args: ["dashboard", "catalog", "--tenant", workspace],
+    signal,
+  });
+  return result.code === 0
+    ? parseCatalogName(result.stdout, { workspace, slug })
+    : null;
 }
 
 /** The install's settings; none when they can't be read. */

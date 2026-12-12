@@ -508,11 +508,19 @@ describe("readPublishState", () => {
     cli({
       ...SIGNED_IN,
       "dashboard apps": ok(JSON.stringify({ entries: [] })),
+      "dashboard catalog": ok(
+        JSON.stringify([
+          { slug: "t-5ra4yxscep/substrat-todo", name: "Substrat Todo" },
+          { slug: "t-5ra4yxscep/dyad-publish-test", name: "Dyad publish test" },
+        ]),
+      ),
     });
     const state = await readPublishState(appPath);
     expect(state).toMatchObject({
       live: { version: "0.0.0" },
       install: null,
+      // The install page lists it by this name, among look-alikes.
+      catalogName: "Dyad publish test",
       url: null,
       installUrl: "https://app.substrat.net/t-5ra4yxscep/apps/new",
       settings: [],
@@ -880,6 +888,7 @@ describe("changeSubstratDomain", () => {
     cli({
       ...SIGNED_IN,
       "dashboard apps": ok(JSON.stringify({ entries: [] })),
+      "dashboard catalog": ok(JSON.stringify([])),
     });
     await expect(
       changeSubstratDomain({

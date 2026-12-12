@@ -20,9 +20,9 @@ import {
   listSubstratProjects,
   matchDyadApp,
   parseDeployments,
-  parseJsonArray,
   type SubstratCliRunner,
 } from "./projects";
+import { parseJsonArray } from "./publish";
 
 const WS = "t-5ra4yxscep";
 
