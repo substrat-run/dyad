@@ -65,6 +65,10 @@ export const SUBSTRAT_STARTER_DESIGN_RULES = `# Designing this app's model
   \`ENTITLEMENT_KEYS\` in \`src/provision.ts\` are the app's slug: installing
   the app grants its workspace exactly that key, and every operation of a
   module gated on any other key is refused. Leave both as they are.
+  "operation not entitled: … tenant does not hold '…'" comes from an
+  installed app, not from this code: the workspace runs another app, or
+  hasn't installed this one. Never change these keys for it; tell the user
+  to install this app from the Publish tab.
 - Each entity: a \`table\` prefixed \`app_\`, \`id: z.string()\`, and
   \`created_at\`/\`updated_at\` strings declared as its \`stamps\`, as in the
   example. A column is \`z.string()\` (text, dates and times as ISO-8601) or

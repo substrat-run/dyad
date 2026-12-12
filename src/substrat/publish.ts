@@ -41,6 +41,8 @@ const PROVISION_FILE = "src/provision.ts";
 const ENTITLEMENT_KEY = /^([ \t]*entitlementKey: )'([a-z0-9-]+)',/m;
 /** `ENTITLEMENT_KEYS = [ … ]` in `src/provision.ts`. */
 const ENTITLEMENT_KEYS = /(ENTITLEMENT_KEYS = \[)([^\]]*)(\])/;
+/** The key Dyad's starter declared before it was the app's slug. */
+const STARTER_KEY = "app";
 /** The page Dyad's starter writes, which reads the session itself. */
 const STARTER_PAGE = "app/src/App.tsx";
 /** The starter page's call to the platform's session route. */
@@ -657,20 +659,24 @@ export function withEntitlementKey(
 ): { manifest: string; provision: string } | null {
   const declared = ENTITLEMENT_KEY.exec(manifest);
   const listed = ENTITLEMENT_KEYS.exec(provision);
-  if (!declared || !listed || declared[2] === slug) return null;
-  const old = declared[2];
+  if (!declared || !listed) return null;
+  // The manifest's old key, and the one older starters shipped, wherever
+  // they are left: an edit may have put either back in one file only.
+  const stale = new Set([`'${declared[2]}'`, `'${STARTER_KEY}'`, `'${slug}'`]);
   const keys = listed[2]
     .split(",")
     .map((key) => key.trim())
-    .filter(Boolean)
-    .filter((key) => key !== `'${old}'` && key !== `'${slug}'`);
-  return {
+    .filter((key) => key && !stale.has(key));
+  const updated = {
     manifest: manifest.replace(ENTITLEMENT_KEY, `$1'${slug}',`),
     provision: provision.replace(
       ENTITLEMENT_KEYS,
       `$1${[...keys, `'${slug}'`].join(", ")}$3`,
     ),
   };
+  return updated.manifest === manifest && updated.provision === provision
+    ? null
+    : updated;
 }
 
 /** Gate the app's module on its slug, if it isn't yet. */
