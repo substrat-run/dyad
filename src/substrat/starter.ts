@@ -246,3 +246,19 @@ export async function applySubstratStarter(appPath: string): Promise<void> {
   await prependStarterNote(path.join(appPath, "AGENTS.md"));
   logger.info(`Applied Dyad's Substrat starter to ${appPath}`);
 }
+
+/**
+ * Whether the app was started from Dyad's starter (its screens are in
+ * `app/`), rather than from the scaffold's reference vertical: the two are
+ * built differently, and the prompts say how.
+ */
+export async function isSubstratStarterProject(
+  appPath: string,
+): Promise<boolean> {
+  try {
+    await fs.access(path.join(appPath, "app", "src", "screens.tsx"));
+    return true;
+  } catch {
+    return false;
+  }
+}

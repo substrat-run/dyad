@@ -1,0 +1,79 @@
+import { defineOperations, z } from '@substrat-run/contracts';
+import { appEntities } from './entities.js';
+
+export const APP_PERMISSIONS = ['app:use'] as const;
+
+/** What each permission lets a person do, as `PERMISSIONS.md` and the Spec tab show it. */
+export const PERMISSION_DESCRIPTIONS: Record<(typeof APP_PERMISSIONS)[number], string> = {
+  'app:use': 'Use the app',
+};
+
+const note = appEntities.note.fields;
+
+export const appOperations = defineOperations(appEntities, APP_PERMISSIONS)({
+  'app/create-note': {
+    summary: 'Add a note',
+    permission: 'app:use',
+    input: z.object({ title: z.string().min(1), body: z.string().nullable().optional() }),
+    output: note,
+    derive: 'create',
+    emits: {
+      entity: 'note',
+      entityIdFrom: 'id',
+      type: 'app.note-created',
+      schemaVersion: 1,
+      piiClass: 'none',
+      payload: ['id', 'title', 'created_at', 'updated_at'],
+    },
+    http: { method: 'POST', path: '/notes' },
+  },
+  'app/list-notes': {
+    summary: 'List the notes',
+    permission: 'app:use',
+    output: note,
+    paged: { over: { entity: 'note', sortable: ['created_at'], filterable: [] } },
+    derive: 'list',
+    http: { method: 'GET', path: '/notes' },
+  },
+  'app/get-note': {
+    summary: 'Read one note',
+    permission: 'app:use',
+    input: z.object({ id: z.string() }),
+    output: note,
+    derive: 'get',
+    http: { method: 'GET', path: '/notes/{id}' },
+  },
+  'app/update-note': {
+    summary: 'Change a note',
+    permission: { key: 'app:use', entity: 'note', idFrom: 'id' },
+    concurrency: { over: 'note', idFrom: 'id', summary: 'Two people editing one note' },
+    input: z.object({ id: z.string(), title: z.string().min(1).optional(), body: z.string().nullable().optional() }),
+    output: note,
+    derive: 'update',
+    emits: {
+      entity: 'note',
+      entityIdFrom: 'id',
+      type: 'app.note-updated',
+      schemaVersion: 1,
+      piiClass: 'none',
+      payload: ['id', 'title', 'created_at', 'updated_at'],
+    },
+    http: { method: 'PATCH', path: '/notes/{id}' },
+  },
+  'app/delete-note': {
+    summary: 'Delete a note',
+    permission: { key: 'app:use', entity: 'note', idFrom: 'id' },
+    input: z.object({ id: z.string() }),
+    output: z.object({ id: z.string(), deleted: z.literal(true) }),
+    derive: 'delete',
+    emits: {
+      entity: 'note',
+      entityIdFrom: 'id',
+      type: 'app.note-deleted',
+      schemaVersion: 1,
+      piiClass: 'none',
+      payload: ['id', 'deleted'],
+    },
+    http: { method: 'DELETE', path: '/notes/{id}' },
+  },
+});
