@@ -1,0 +1,14 @@
+import type { DevPersona } from '@substrat-run/dev-issuer';
+
+/**
+ * The local dev cast: the people the dev issuer offers at sign-in. `role` is the role each holds;
+ * `elsewhere` puts them in another tenant, so there is someone to be turned away.
+ */
+export const PERSONAS: DevPersona[] = [
+  { sub: 'dev|owner', name: 'Olivia Owner', email: 'owner@app.test', note: 'owner', role: 'owner' },
+  { sub: 'dev|visitor', name: 'Victor Visitor', email: 'visitor@app.test', note: 'no role' },
+  { sub: 'dev|other', name: 'Otto Other', email: 'other@elsewhere.test', note: 'owner in another tenant', role: 'owner', elsewhere: true },
+];
+
+/** The identity pool these logins belong to. */
+export const DEV_PROVIDER = 'oidc:dev-issuer';

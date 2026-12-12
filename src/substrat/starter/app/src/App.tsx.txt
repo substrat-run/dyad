@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react';
+import { Screens } from './screens';
+
+/** Who is signed in: `/api/me` answers `{ principal, display, email }`, or a 401 for nobody. */
+export interface Me {
+  principal: string;
+  display?: string;
+  email?: string;
+}
+
+/**
+ * The frame every screen sits in: sign-in, sign-out and who you are. Sign-in is the platform's
+ * own (`/api/auth/login`), so the session is a cookie on this origin and every API call made
+ * through the generated client (`./api.generated`) is made as this person.
+ */
+export function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+
+  useEffect(() => {
+    fetch('/api/me', { credentials: 'same-origin' })
+      .then(async (res) => {
+        const body = res.ok ? ((await res.json()) as Partial<Me>) : null;
+        setMe(body?.principal ? (body as Me) : null);
+      })
+      .catch(() => setMe(null));
+  }, []);
+
+  return (
+    <div className="page">
+      <header className="bar">
+        <strong>{__APP_TITLE__}</strong>
+        {me ? (
+          <span>
+            {me.display ?? me.email ?? me.principal} · <a href="/api/auth/logout">Sign out</a>
+          </span>
+        ) : me === null ? (
+          <a className="button" href="/api/auth/login">Sign in</a>
+        ) : null}
+      </header>
+      <main>
+        {me === undefined ? <p className="muted">Loading…</p> : null}
+        {me === null ? <p className="muted">Sign in to use the app.</p> : null}
+        {me ? <Screens me={me} /> : null}
+      </main>
+    </div>
+  );
+}

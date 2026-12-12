@@ -1,0 +1,5 @@
+import type { SeedWorld } from '@substrat-run/kernel';
+import { PERSONAS } from './personas.js';
+
+/** The app's sample world: its people, and nothing else yet. */
+export const WORLD: SeedWorld = { personas: PERSONAS };

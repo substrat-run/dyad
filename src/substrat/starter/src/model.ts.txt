@@ -1,0 +1,6 @@
+import { emitModel } from '@substrat-run/contracts';
+import { appEntities } from './entities.js';
+import { appOperations } from './operations.js';
+
+/** The artifact of record: `substrat surface` emits `model.json` from it. */
+export const appModel = emitModel(appEntities, { operations: appOperations });
