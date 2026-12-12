@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   signIn: vi.fn(),
   publish: vi.fn(),
   acknowledge: vi.fn(),
+  domain: vi.fn(),
   openExternalUrl: vi.fn(),
 }));
 
@@ -33,6 +34,11 @@ vi.mock("@/hooks/useSubstratPublish", () => ({
     mutate: mocks.acknowledge,
     isPending: false,
   }),
+  useSubstratDomain: () => ({
+    mutate: mocks.domain,
+    isPending: false,
+    error: null,
+  }),
 }));
 
 import { SubstratPublishCard } from "./SubstratPublishCard";
@@ -51,6 +57,72 @@ const signedIn = (): SubstratPublishState => ({
   review: null,
   url: null,
   dashboardUrl: "https://app.substrat.net",
+  installUrl: null,
+  install: null,
+  settings: [],
+  hostnames: [],
+});
+
+const installed = (): SubstratPublishState => ({
+  ...signedIn(),
+  workspace: "t-5ra4yxscep",
+  live: { versionId: "01OLD", version: "0.0.0" },
+  url: "https://dyad-publish-test-markus.global.substrat.run",
+  installUrl: "https://app.substrat.net/t-5ra4yxscep/apps/new",
+  install: {
+    scopeId: "01SCOPE",
+    name: "Dyad publish test",
+    dashboardUrl: "https://app.substrat.net/t-5ra4yxscep/apps/01SCOPE/overview",
+    settingsUrl: "https://app.substrat.net/t-5ra4yxscep/apps/01SCOPE/settings",
+  },
+  settings: [
+    {
+      key: "CLIENT_ID",
+      label: "Client ID",
+      description: null,
+      group: null,
+      required: true,
+      secret: false,
+      set: true,
+      value: "abc123",
+    },
+    {
+      key: "CLIENT_SECRET",
+      label: null,
+      description: null,
+      group: null,
+      required: true,
+      secret: true,
+      set: true,
+      value: null,
+    },
+    {
+      key: "GREETING",
+      label: null,
+      description: null,
+      group: null,
+      required: false,
+      secret: false,
+      set: false,
+      value: null,
+    },
+  ],
+  hostnames: [
+    {
+      hostname: "dyad-publish-test-markus.global.substrat.run",
+      surface: "app",
+      status: "active",
+      canonical: true,
+      custom: false,
+    },
+    {
+      hostname: "todo.example.com",
+      surface: "app",
+      status: "verifying",
+      canonical: false,
+      custom: true,
+    },
+  ],
 });
 
 beforeEach(() => {
@@ -59,6 +131,7 @@ beforeEach(() => {
     mocks.signIn,
     mocks.publish,
     mocks.acknowledge,
+    mocks.domain,
     mocks.openExternalUrl,
   ]) {
     fn.mockReset();
@@ -141,17 +214,78 @@ describe("SubstratPublishCard", () => {
     );
   });
 
-  it("opens the installed app", () => {
+  it("links straight to the workspace's install page", () => {
     mocks.state = {
       ...signedIn(),
       workspace: "t-5ra4yxscep",
       live: { versionId: "01OLD", version: "0.0.0" },
-      url: "https://dyad-publish-test-markus.global.substrat.run",
+      installUrl: "https://app.substrat.net/t-5ra4yxscep/apps/new",
     };
     render(<SubstratPublishCard appId={3} />);
-    fireEvent.click(screen.getByText("substratPublish.openApp"));
+    fireEvent.click(screen.getByTestId("substrat-install"));
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(
+      "https://app.substrat.net/t-5ra4yxscep/apps/new",
+    );
+    expect(screen.queryByTestId("substrat-settings")).toBeNull();
+  });
+
+  it("opens the installed app and its dashboard page", () => {
+    mocks.state = installed();
+    render(<SubstratPublishCard appId={3} />);
+    fireEvent.click(screen.getByText("substratPublish.openApp"));
+    fireEvent.click(screen.getByTestId("substrat-open-install"));
+    expect(mocks.openExternalUrl.mock.calls.map(([url]) => url)).toEqual([
       "https://dyad-publish-test-markus.global.substrat.run",
+      "https://app.substrat.net/t-5ra4yxscep/apps/01SCOPE/overview",
+    ]);
+    expect(screen.queryByTestId("substrat-install")).toBeNull();
+  });
+
+  it("shows the settings without secret values, edited in the dashboard", () => {
+    mocks.state = installed();
+    render(<SubstratPublishCard appId={3} />);
+    const settings = screen.getByTestId("substrat-settings");
+    expect(settings.textContent).toContain("Client ID");
+    expect(settings.textContent).toContain("abc123");
+    expect(settings.textContent).toContain("substratPublish.settingSecretSet");
+    expect(settings.textContent).toContain("substratPublish.settingNotSet");
+    fireEvent.click(screen.getByTestId("substrat-edit-settings"));
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(
+      "https://app.substrat.net/t-5ra4yxscep/apps/01SCOPE/settings",
+    );
+  });
+
+  it("adds a domain only once it is one", () => {
+    mocks.state = installed();
+    render(<SubstratPublishCard appId={3} />);
+    const input = screen.getByTestId("substrat-domain-input");
+    const add = screen.getByTestId("substrat-domain-add") as HTMLButtonElement;
+    fireEvent.change(input, { target: { value: "not a domain" } });
+    expect(add.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "Shop.Example.com" } });
+    fireEvent.click(add);
+    expect(mocks.domain).toHaveBeenCalledWith(
+      { kind: "add", domain: "shop.example.com" },
+      expect.anything(),
+    );
+  });
+
+  it("checks and removes only the user's own domains, removal confirmed", () => {
+    mocks.state = installed();
+    render(<SubstratPublishCard appId={3} />);
+    // One own domain: Substrat's own address has no buttons.
+    expect(screen.getAllByTestId("substrat-domain-remove")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("substrat-domain-check"));
+    expect(mocks.domain).toHaveBeenLastCalledWith(
+      { kind: "check", hostname: "todo.example.com" },
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByTestId("substrat-domain-remove"));
+    expect(mocks.domain).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("substrat-domain-confirm-remove"));
+    expect(mocks.domain).toHaveBeenLastCalledWith(
+      { kind: "remove", hostname: "todo.example.com" },
+      expect.anything(),
     );
   });
 

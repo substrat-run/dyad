@@ -15,16 +15,20 @@ import { substratSlugFrom } from "@/ipc/types/substrat";
 import starterPage from "./starter/app/src/App.tsx.txt?raw";
 import {
   acknowledgeSubstratPromotion,
+  changeSubstratDomain,
   dashboardUrlFor,
-  installedUrl,
+  parseHostnames,
+  parseInstall,
   parseLoginList,
   parseReview,
+  parseSettings,
   parseWhoami,
   preparePublish,
   pushToSubstrat,
   readPublishState,
   waitsForAPerson,
   withAllowedSessionCall,
+  withoutAuthLine,
 } from "./publish";
 
 const WHOAMI = `signed in as someone
@@ -56,15 +60,78 @@ const STATUS = {
 const APPS = {
   entries: [
     {
+      id: "01OTHERID",
+      app_scope_id: "01OTHERSCOPE",
       vertical_slug: "t-5ra4yxscep/other",
+      name: "Other",
+      status: "active",
       hostname: "other-markus.global.substrat.run",
     },
     {
+      id: "01REAPEDID",
+      app_scope_id: "01REAPEDSCOPE",
       vertical_slug: "t-5ra4yxscep/dyad-publish-test",
+      name: "Dyad publish test",
+      status: "reaped",
+      hostname: null,
+    },
+    {
+      id: "01INSTALLID",
+      app_scope_id: "01SCOPE",
+      vertical_slug: "t-5ra4yxscep/dyad-publish-test",
+      name: "Dyad publish test",
+      status: "active",
       hostname: "dyad-publish-test-markus.global.substrat.run",
     },
   ],
 };
+
+/** `substrat dashboard apps/<scope>/env`, as the platform answers it. */
+const ENV = {
+  spec: [
+    {
+      key: "WITHINGS_CLIENT_ID",
+      label: "Client ID",
+      description: "From the Withings developer portal",
+      placeholder: "",
+      required: true,
+      secret: false,
+      group: "Withings",
+    },
+    {
+      key: "WITHINGS_CLIENT_SECRET",
+      label: "Client secret",
+      required: true,
+      secret: true,
+      group: "Withings",
+    },
+    { key: "GREETING", required: false, secret: false },
+  ],
+  values: [
+    {
+      key: "WITHINGS_CLIENT_ID",
+      isSecret: false,
+      hasValue: true,
+      value: "abc123",
+    },
+    {
+      key: "WITHINGS_CLIENT_SECRET",
+      isSecret: true,
+      hasValue: true,
+      value: null,
+    },
+  ],
+  modelCatalog: [],
+};
+
+/** `substrat hostnames dyad-publish-test`, as the CLI prints it. */
+const HOSTNAMES = `authenticating with browser session (workspace t-5ra4yxscep)
+dyad-publish-test-markus.global.substrat.run  app           active *     01SCOPE
+todo.example.com                              app           verifying    01SCOPE
+elsewhere.example.com                         app           active       01OTHERSCOPE
+
+* = canonical for its (scope, surface)
+`;
 
 function ok(stdout: string) {
   return { code: 0, stdout, stderr: "" };
@@ -88,6 +155,8 @@ const SIGNED_IN = {
   whoami: ok(WHOAMI),
   "status dyad-publish-test": ok(JSON.stringify(STATUS)),
   "dashboard apps": ok(JSON.stringify(APPS)),
+  "dashboard apps/01SCOPE/env": ok(JSON.stringify(ENV)),
+  "hostnames dyad-publish-test": ok(HOSTNAMES),
   "promote dyad-publish-test --review-only": ok(JSON.stringify(REVIEW)),
 };
 
@@ -172,12 +241,106 @@ describe("parsing the CLI", () => {
     );
   });
 
-  it("finds the installed app's address", () => {
-    expect(installedUrl(APPS, "t-5ra4yxscep", "dyad-publish-test")).toBe(
-      "https://dyad-publish-test-markus.global.substrat.run",
-    );
-    expect(installedUrl(APPS, "t-0wv2mwk4j5", "dyad-publish-test")).toBeNull();
-    expect(installedUrl(null, "t", "s")).toBeNull();
+  it("finds the active install, its address and its dashboard pages", () => {
+    const pin = { workspace: "t-5ra4yxscep", slug: "dyad-publish-test" };
+    expect(parseInstall(APPS, pin, "https://app.substrat.net")).toEqual({
+      install: {
+        scopeId: "01SCOPE",
+        name: "Dyad publish test",
+        dashboardUrl:
+          "https://app.substrat.net/t-5ra4yxscep/apps/01SCOPE/overview",
+        settingsUrl:
+          "https://app.substrat.net/t-5ra4yxscep/apps/01SCOPE/settings",
+      },
+      url: "https://dyad-publish-test-markus.global.substrat.run",
+    });
+    expect(
+      parseInstall(APPS, { ...pin, workspace: "t-0wv2mwk4j5" }, null),
+    ).toBeNull();
+    expect(parseInstall(null, pin, null)).toBeNull();
+  });
+
+  it("ignores installs that were removed", () => {
+    const removed = {
+      entries: APPS.entries.filter((e) => e.status !== "active"),
+    };
+    expect(
+      parseInstall(
+        removed,
+        { workspace: "t-5ra4yxscep", slug: "dyad-publish-test" },
+        null,
+      ),
+    ).toBeNull();
+  });
+
+  it("lists the settings, and never a secret's value", () => {
+    expect(parseSettings(ENV)).toEqual([
+      {
+        key: "WITHINGS_CLIENT_ID",
+        label: "Client ID",
+        description: "From the Withings developer portal",
+        group: "Withings",
+        required: true,
+        secret: false,
+        set: true,
+        value: "abc123",
+      },
+      {
+        key: "WITHINGS_CLIENT_SECRET",
+        label: "Client secret",
+        description: null,
+        group: "Withings",
+        required: true,
+        secret: true,
+        set: true,
+        value: null,
+      },
+      {
+        key: "GREETING",
+        label: null,
+        description: null,
+        group: null,
+        required: false,
+        secret: false,
+        set: false,
+        value: null,
+      },
+    ]);
+    // Even if the platform ever returned one.
+    const leaky = {
+      spec: [{ key: "TOKEN", secret: true }],
+      values: [{ key: "TOKEN", hasValue: true, value: "s3cret" }],
+    };
+    expect(parseSettings(leaky)[0]).toMatchObject({ set: true, value: null });
+    expect(parseSettings(null)).toEqual([]);
+  });
+
+  it("reads the install's hostnames, and which are the user's own", () => {
+    expect(parseHostnames(HOSTNAMES, "01SCOPE")).toEqual([
+      {
+        hostname: "dyad-publish-test-markus.global.substrat.run",
+        surface: "app",
+        status: "active",
+        canonical: true,
+        custom: false,
+      },
+      {
+        hostname: "todo.example.com",
+        surface: "app",
+        status: "verifying",
+        canonical: false,
+        custom: true,
+      },
+    ]);
+    expect(parseHostnames("(no hostnames bound)", "01SCOPE")).toEqual([]);
+  });
+
+  it("drops the CLI's authentication line", () => {
+    expect(
+      withoutAuthLine(
+        "authenticating with browser session (workspace t)\n✓ x unbound",
+      ),
+    ).toBe("✓ x unbound");
   });
 
   it("tells a promotion waiting for a person from a failure", () => {
@@ -283,7 +446,40 @@ describe("readPublishState", () => {
       live: { versionId: "01OLD", version: "0.0.0" },
       url: "https://dyad-publish-test-markus.global.substrat.run",
       review: { versionId: "01NEW", needs: ["--ack-permissions"] },
+      installUrl: "https://app.substrat.net/t-5ra4yxscep/apps/new",
+      install: { scopeId: "01SCOPE" },
+      settings: [
+        { key: "WITHINGS_CLIENT_ID" },
+        { key: "WITHINGS_CLIENT_SECRET", value: null },
+        { key: "GREETING" },
+      ],
+      hostnames: [
+        { hostname: "dyad-publish-test-markus.global.substrat.run" },
+        { hostname: "todo.example.com" },
+      ],
     });
+  });
+
+  it("links to the install page until the app is installed", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    cli({
+      ...SIGNED_IN,
+      "dashboard apps": ok(JSON.stringify({ entries: [] })),
+    });
+    const state = await readPublishState(appPath);
+    expect(state).toMatchObject({
+      live: { version: "0.0.0" },
+      install: null,
+      url: null,
+      installUrl: "https://app.substrat.net/t-5ra4yxscep/apps/new",
+      settings: [],
+      hostnames: [],
+    });
+    expect(runSubstratCli).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: expect.arrayContaining(["hostnames"]),
+      }),
+    );
   });
 
   it("has no status before the first push", async () => {
@@ -523,5 +719,103 @@ describe("acknowledgeSubstratPromotion", () => {
         args: expect.arrayContaining(["--ack-permissions"]),
       }),
     );
+  });
+});
+
+describe("changeSubstratDomain", () => {
+  beforeEach(async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+  });
+
+  function commandsRun(): string[] {
+    return runSubstratCli.mock.calls
+      .map(([{ args }]) => (args as string[]).join(" "))
+      .filter((command) => /^hostnames (bind|verify|unbind)/.test(command));
+  }
+
+  it("adds the user's domain to exactly this install", async () => {
+    cli({
+      ...SIGNED_IN,
+      "hostnames bind": ok(
+        "authenticating with browser session\n✓ shop.example.com recorded (verifying) for surface 'app'\nPublish these DNS records",
+      ),
+    });
+    const result = await changeSubstratDomain({
+      appPath,
+      action: { kind: "add", domain: "Shop.Example.com" },
+    });
+    expect(commandsRun()).toEqual([
+      "hostnames bind dyad-publish-test --surface app --domain shop.example.com --scope 01SCOPE --tenant t-5ra4yxscep",
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.output).toBe(
+      "✓ shop.example.com recorded (verifying) for surface 'app'\nPublish these DNS records",
+    );
+  });
+
+  it("re-checks and removes only the user's own domains", async () => {
+    cli({
+      ...SIGNED_IN,
+      "hostnames verify": ok("  todo.example.com is verifying"),
+      "hostnames unbind": ok("✓ todo.example.com unbound"),
+    });
+    await changeSubstratDomain({
+      appPath,
+      action: { kind: "check", hostname: "todo.example.com" },
+    });
+    await changeSubstratDomain({
+      appPath,
+      action: { kind: "remove", hostname: "todo.example.com" },
+    });
+    expect(commandsRun()).toEqual([
+      "hostnames verify todo.example.com --tenant t-5ra4yxscep",
+      "hostnames unbind todo.example.com --tenant t-5ra4yxscep",
+    ]);
+    await expect(
+      changeSubstratDomain({
+        appPath,
+        action: {
+          kind: "remove",
+          hostname: "dyad-publish-test-markus.global.substrat.run",
+        },
+      }),
+    ).rejects.toThrow("isn't one of this app's own domains");
+    await expect(
+      changeSubstratDomain({
+        appPath,
+        action: { kind: "remove", hostname: "elsewhere.example.com" },
+      }),
+    ).rejects.toThrow("isn't one of this app's own domains");
+    expect(commandsRun()).toHaveLength(2);
+  });
+
+  it("refuses a Substrat hostname or one already bound", async () => {
+    cli(SIGNED_IN);
+    await expect(
+      changeSubstratDomain({
+        appPath,
+        action: { kind: "add", domain: "mine.global.substrat.run" },
+      }),
+    ).rejects.toThrow("a domain you own");
+    await expect(
+      changeSubstratDomain({
+        appPath,
+        action: { kind: "add", domain: "todo.example.com" },
+      }),
+    ).rejects.toThrow("already points at this app");
+    expect(commandsRun()).toEqual([]);
+  });
+
+  it("needs the app installed first", async () => {
+    cli({
+      ...SIGNED_IN,
+      "dashboard apps": ok(JSON.stringify({ entries: [] })),
+    });
+    await expect(
+      changeSubstratDomain({
+        appPath,
+        action: { kind: "add", domain: "shop.example.com" },
+      }),
+    ).rejects.toThrow("Install the app");
   });
 });
