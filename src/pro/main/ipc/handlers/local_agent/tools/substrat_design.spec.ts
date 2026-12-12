@@ -13,6 +13,49 @@ const { runSubstratDesignCheck, addMissingCrudOperations, planMigration } =
 vi.mock("@/substrat/cli", () => ({ runSubstratDesignCheck }));
 vi.mock("@/substrat/crud_operations", () => ({ addMissingCrudOperations }));
 vi.mock("@/substrat/generate", () => ({ planMigration }));
+const {
+  settings,
+  approveSubstratDesign,
+  readGitUserName,
+  executeExternalLifecycle,
+  setPhase,
+} = vi.hoisted(() => ({
+  settings: { substratAutoApproveDesign: undefined as boolean | undefined },
+  approveSubstratDesign: vi.fn(),
+  readGitUserName: vi.fn(),
+  executeExternalLifecycle: vi.fn(),
+  setPhase: vi.fn(),
+}));
+vi.mock("@/main/settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/main/settings")>()),
+  readSettings: () => settings,
+}));
+vi.mock("@/substrat/spec", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/substrat/spec")>()),
+  approveSubstratDesign,
+  readGitUserName,
+}));
+vi.mock("@/ipc/services/app_operation_coordinator", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/ipc/services/app_operation_coordinator")
+  >()),
+  appOperationCoordinator: {
+    run: (_request: unknown, operation: () => unknown) => operation(),
+  },
+}));
+vi.mock("@/ipc/services/app_run_actor_service", () => ({
+  appRunActorService: { executeExternalLifecycle },
+}));
+vi.mock("@/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/db")>()),
+  db: {
+    update: () => ({
+      set: (values: unknown) => ({
+        where: () => setPhase(values),
+      }),
+    }),
+  },
+}));
 vi.mock("@/ipc/utils/cloud_sandbox_provider", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/ipc/utils/cloud_sandbox_provider")
@@ -55,7 +98,22 @@ beforeEach(async () => {
     .mockReset()
     .mockResolvedValue({ added: [], entities: [], problems: [] });
   planMigration.mockReset().mockResolvedValue({ kind: "up-to-date" });
+  settings.substratAutoApproveDesign = undefined;
+  approveSubstratDesign.mockReset().mockResolvedValue({
+    commitHash: "abc123",
+    generated: ["src/migrations.ts: the migration for `task`"],
+    problems: [],
+  });
+  readGitUserName.mockReset().mockResolvedValue("Greta");
+  executeExternalLifecycle.mockReset().mockResolvedValue(undefined);
+  setPhase.mockReset();
 });
+
+/** Makes the app look like one started from Dyad's starter. */
+async function makeStarter() {
+  await fs.mkdir(path.join(appPath, "app", "src"), { recursive: true });
+  await fs.writeFile(path.join(appPath, "app", "src", "screens.tsx"), "");
+}
 
 afterEach(async () => {
   await fs.rm(appPath, { recursive: true, force: true });
@@ -268,8 +326,7 @@ describe("substrat_plan", () => {
   });
 
   it("stops a starter design whose migration can't be generated", async () => {
-    await fs.mkdir(path.join(appPath, "app", "src"), { recursive: true });
-    await fs.writeFile(path.join(appPath, "app", "src", "screens.tsx"), "");
+    await makeStarter();
     runSubstratDesignCheck.mockResolvedValue({
       ok: true,
       markdown: delta,
@@ -300,5 +357,91 @@ describe("substrat_plan", () => {
     });
     await substratPlanTool.execute({}, ctx);
     expect(planMigration).not.toHaveBeenCalled();
+  });
+  describe("in an app started from Dyad's starter", () => {
+    beforeEach(async () => {
+      await makeStarter();
+      runSubstratDesignCheck.mockResolvedValue({
+        ok: true,
+        markdown: delta,
+        digest: "e3ed4cc6e5d2",
+        bump: "minor",
+        approvable: true,
+      });
+    });
+
+    it("approves the design, generates it and restarts the app", async () => {
+      const result = await substratPlanTool.execute({}, ctx);
+      expect(approveSubstratDesign).toHaveBeenCalledWith({
+        appPath,
+        digest: "e3ed4cc6e5d2",
+        by: "Greta",
+        why: expect.stringContaining("Approved automatically by Dyad"),
+        signal: undefined,
+      });
+      expect(setPhase).toHaveBeenCalledWith({ substratPhase: "build" });
+      expect(executeExternalLifecycle).toHaveBeenCalledWith({
+        appId: 1,
+        operation: "restart",
+        abortSignal: undefined,
+      });
+      expect(result).toContain("Dyad approved this design automatically");
+      expect(result).toContain("- src/migrations.ts: the migration for `task`");
+      expect(result).toContain("Dyad restarted the app");
+      expect(result).not.toContain("Spec tab");
+      expect(ctx.onXmlComplete).toHaveBeenLastCalledWith(
+        expect.stringContaining(
+          'title="Design e3ed4cc6e5d2 approved automatically" state="finished"',
+        ),
+      );
+    });
+
+    it("keeps the approval when the restart fails, and says so", async () => {
+      executeExternalLifecycle.mockRejectedValue(new Error("port in use"));
+      const result = await substratPlanTool.execute({}, ctx);
+      expect(setPhase).toHaveBeenCalledWith({ substratPhase: "build" });
+      expect(result).toContain("Dyad couldn't restart the app: port in use");
+    });
+
+    it("leaves the approval to the user when the setting is off", async () => {
+      settings.substratAutoApproveDesign = false;
+      const result = await substratPlanTool.execute({}, ctx);
+      expect(approveSubstratDesign).not.toHaveBeenCalled();
+      expect(result).toContain("Spec tab");
+    });
+
+    it("leaves the approval to the user in an isolated workspace", async () => {
+      ctx.isolatedWorkspace = {
+        workspaceId: 2,
+        branch: "dyad/chat-1",
+        targetBranch: "main",
+      };
+      await substratPlanTool.execute({}, ctx);
+      expect(approveSubstratDesign).not.toHaveBeenCalled();
+    });
+
+    it("hands the approval back to the user when it fails", async () => {
+      approveSubstratDesign.mockRejectedValue(
+        new Error("Substrat refused the approval."),
+      );
+      const result = await substratPlanTool.execute({}, ctx);
+      expect(setPhase).not.toHaveBeenCalled();
+      expect(result).toContain(
+        "Dyad tried to approve this design automatically and couldn't: Substrat refused the approval.",
+      );
+      expect(result).toContain("Spec tab");
+    });
+  });
+
+  it("never approves an app that didn't start from Dyad's starter", async () => {
+    runSubstratDesignCheck.mockResolvedValue({
+      ok: true,
+      markdown: delta,
+      digest: "e3ed4cc6e5d2",
+      bump: "minor",
+      approvable: true,
+    });
+    await substratPlanTool.execute({}, ctx);
+    expect(approveSubstratDesign).not.toHaveBeenCalled();
   });
 });

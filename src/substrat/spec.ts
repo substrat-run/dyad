@@ -108,7 +108,7 @@ async function renderModel(
   }
 }
 
-async function readGitUserName(appPath: string): Promise<string | null> {
+export async function readGitUserName(appPath: string): Promise<string | null> {
   const result = await execGit(["config", "--get", "user.name"], appPath);
   const name = result.exitCode === 0 ? result.stdout.trim() : "";
   return name || null;

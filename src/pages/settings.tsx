@@ -54,6 +54,7 @@ import { PreviewCookieIsolationSwitch } from "@/components/PreviewCookieIsolatio
 import { TestRunInPreviewSwitch } from "@/components/TestRunInPreviewSwitch";
 import { WorktreeIsolationSettings } from "@/components/WorktreeIsolationSettings";
 import { AutoApproveSqlSwitch } from "@/components/AutoApproveSqlSwitch";
+import { SubstratAutoApproveDesignSwitch } from "@/components/SubstratAutoApproveDesignSwitch";
 import { AutoApproveMcpSwitch } from "@/components/AutoApproveMcpSwitch";
 import { useSetAtom } from "jotai";
 import { activeSettingsSectionAtom } from "@/atoms/viewAtoms";
@@ -216,6 +217,9 @@ export default function SettingsPage() {
             description="Control what Build and Agent tools can do on your behalf."
           >
             <AgentToolsSettings />
+            <div id={SETTING_IDS.substratAutoApproveDesign}>
+              <SubstratAutoApproveDesignSwitch />
+            </div>
           </SettingsSection>
 
           <SettingsSection
