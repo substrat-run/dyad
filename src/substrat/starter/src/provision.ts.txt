@@ -3,7 +3,8 @@ import { APP_PERMISSIONS } from './operations.js';
 import { appModule } from './module.js';
 
 export const MODULES = [appModule];
-export const ENTITLEMENT_KEYS = ['app'];
+/** The keys the workspace must hold: the app's own slug, as `src/manifest.ts` declares it. */
+export const ENTITLEMENT_KEYS = ['__ENTITLEMENT_KEY__'];
 
 /** The roles people hold. `owner` is the one the first person to sign in gets. */
 export const ROLES: RoleDefinition[] = [

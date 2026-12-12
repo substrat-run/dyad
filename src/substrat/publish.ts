@@ -26,6 +26,14 @@ const PUSH_TIMEOUT_MS = 15 * 60_000;
 const LOGIN_TIMEOUT_MS = 6 * 60_000;
 /** The files `substrat entry` and the workspace pin change. */
 const PUBLISH_FILES = ["package.json", "src/worker.generated.ts"];
+/** Where the app's module declares its entitlement key. */
+const MANIFEST_FILE = "src/manifest.ts";
+/** Where the app lists the keys its workspace must hold. */
+const PROVISION_FILE = "src/provision.ts";
+/** The module's `entitlementKey: '<key>',` line. */
+const ENTITLEMENT_KEY = /^([ \t]*entitlementKey: )'([a-z0-9-]+)',/m;
+/** `ENTITLEMENT_KEYS = [ … ]` in `src/provision.ts`. */
+const ENTITLEMENT_KEYS = /(ENTITLEMENT_KEYS = \[)([^\]]*)(\])/;
 /** The page Dyad's starter writes, which reads the session itself. */
 const STARTER_PAGE = "app/src/App.tsx";
 /** The starter page's call to the platform's session route. */
@@ -539,6 +547,9 @@ export async function preparePublish({
     );
   }
 
+  const keyFiles = (await useSlugAsEntitlementKey(appPath, slug))
+    ? [MANIFEST_FILE, PROVISION_FILE]
+    : [];
   const entry = await runSubstratCli({ appPath, args: ["entry"], signal });
   if (entry.code !== 0) {
     throw new DyadError(
@@ -546,9 +557,11 @@ export async function preparePublish({
       DyadErrorKind.Precondition,
     );
   }
-  const files = (await allowStarterSessionCall(appPath))
-    ? [...PUBLISH_FILES, STARTER_PAGE]
-    : PUBLISH_FILES;
+  const files = [
+    ...PUBLISH_FILES,
+    ...keyFiles,
+    ...((await allowStarterSessionCall(appPath)) ? [STARTER_PAGE] : []),
+  ];
   const changed = await execGit(
     ["status", "--porcelain", "--", ...files],
     appPath,
@@ -563,6 +576,60 @@ export async function preparePublish({
     });
   }
   return { slug };
+}
+
+/**
+ * The module's entitlement key set to the app's slug, in both files that
+ * name it. Installing an app grants its workspace exactly the app's slug,
+ * and an app may declare no other key of its own, so a module gated on any
+ * other key (Dyad's starter once used `app`) refuses every operation with
+ * "tenant does not hold". Null when the key already is the slug, or the
+ * files don't have the starter's shape.
+ */
+export function withEntitlementKey(
+  { manifest, provision }: { manifest: string; provision: string },
+  slug: string,
+): { manifest: string; provision: string } | null {
+  const declared = ENTITLEMENT_KEY.exec(manifest);
+  const listed = ENTITLEMENT_KEYS.exec(provision);
+  if (!declared || !listed || declared[2] === slug) return null;
+  const old = declared[2];
+  const keys = listed[2]
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean)
+    .filter((key) => key !== `'${old}'` && key !== `'${slug}'`);
+  return {
+    manifest: manifest.replace(ENTITLEMENT_KEY, `$1'${slug}',`),
+    provision: provision.replace(
+      ENTITLEMENT_KEYS,
+      `$1${[...keys, `'${slug}'`].join(", ")}$3`,
+    ),
+  };
+}
+
+/** Gate the app's module on its slug, if it isn't yet. */
+async function useSlugAsEntitlementKey(
+  appPath: string,
+  slug: string,
+): Promise<boolean> {
+  const manifestPath = path.join(appPath, MANIFEST_FILE);
+  const provisionPath = path.join(appPath, PROVISION_FILE);
+  let files: { manifest: string; provision: string };
+  try {
+    files = {
+      manifest: await fs.readFile(manifestPath, "utf8"),
+      provision: await fs.readFile(provisionPath, "utf8"),
+    };
+  } catch {
+    return false;
+  }
+  const updated = withEntitlementKey(files, slug);
+  if (!updated) return false;
+  await fs.writeFile(manifestPath, updated.manifest);
+  await fs.writeFile(provisionPath, updated.provision);
+  logger.info(`Gated the app's module on its slug ${slug}`);
+  return true;
 }
 
 /**

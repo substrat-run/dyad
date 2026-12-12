@@ -13,6 +13,8 @@ vi.mock("@/ipc/utils/git_utils", () => ({ execGit, gitCommit }));
 
 import { substratSlugFrom } from "@/ipc/types/substrat";
 import starterPage from "./starter/app/src/App.tsx.txt?raw";
+import starterManifest from "./starter/src/manifest.ts.txt?raw";
+import starterProvision from "./starter/src/provision.ts.txt?raw";
 import {
   acknowledgeSubstratPromotion,
   changeSubstratDomain,
@@ -28,6 +30,7 @@ import {
   readPublishState,
   waitsForAPerson,
   withAllowedSessionCall,
+  withEntitlementKey,
   withoutAuthLine,
 } from "./publish";
 
@@ -381,6 +384,46 @@ describe("withAllowedSessionCall", () => {
   });
 });
 
+/** The starter's two files as an app started before the key was its slug. */
+const oldKeyFiles = () => ({
+  manifest: starterManifest.replace("__ENTITLEMENT_KEY__", "app"),
+  provision: starterProvision.replace("__ENTITLEMENT_KEY__", "app"),
+});
+
+describe("withEntitlementKey", () => {
+  it("gates an older starter's module on the app's slug", () => {
+    expect(withEntitlementKey(oldKeyFiles(), "substrat-todo")).toEqual({
+      manifest: starterManifest.replace("__ENTITLEMENT_KEY__", "substrat-todo"),
+      provision: starterProvision.replace(
+        "__ENTITLEMENT_KEY__",
+        "substrat-todo",
+      ),
+    });
+  });
+
+  it("keeps the engines' keys the app composes", () => {
+    const files = {
+      manifest: "  entitlementKey: 'shop',\n",
+      provision:
+        "export const ENTITLEMENT_KEYS = ['workorder', 'invoicing', 'shop'];\n",
+    };
+    expect(withEntitlementKey(files, "bikes")?.provision).toBe(
+      "export const ENTITLEMENT_KEYS = ['workorder', 'invoicing', 'bikes'];\n",
+    );
+  });
+
+  it("leaves the files alone when the key already is the slug, or they're not the starter's", () => {
+    const files = {
+      manifest: starterManifest.replace("__ENTITLEMENT_KEY__", "todo"),
+      provision: starterProvision.replace("__ENTITLEMENT_KEY__", "todo"),
+    };
+    expect(withEntitlementKey(files, "todo")).toBeNull();
+    expect(
+      withEntitlementKey({ manifest: "", provision: files.provision }, "x"),
+    ).toBeNull();
+  });
+});
+
 describe("readPublishState", () => {
   it("reads the slug from the package name when none is set", async () => {
     await fs.writeFile(
@@ -544,6 +587,33 @@ describe("preparePublish", () => {
       path: appPath,
       message: "Prepare the app for publishing",
       paths: ["package.json", "src/worker.generated.ts", "app/src/App.tsx"],
+    });
+  });
+
+  it("gates an older starter's module on the slug and commits it too", async () => {
+    await writePackage({ slug: "dyad-publish-test", tenant: "t-5ra4yxscep" });
+    await fs.mkdir(path.join(appPath, "src"), { recursive: true });
+    const { manifest, provision } = oldKeyFiles();
+    await fs.writeFile(path.join(appPath, "src", "manifest.ts"), manifest);
+    await fs.writeFile(path.join(appPath, "src", "provision.ts"), provision);
+    cli({ entry: ok("") });
+    execGit.mockResolvedValue({ exitCode: 0, stdout: " M src/manifest.ts\n" });
+    await preparePublish({ appPath, workspace: "t-5ra4yxscep" });
+    await expect(
+      fs.readFile(path.join(appPath, "src", "manifest.ts"), "utf8"),
+    ).resolves.toContain("entitlementKey: 'dyad-publish-test',");
+    await expect(
+      fs.readFile(path.join(appPath, "src", "provision.ts"), "utf8"),
+    ).resolves.toContain("ENTITLEMENT_KEYS = ['dyad-publish-test'];");
+    expect(gitCommit).toHaveBeenCalledWith({
+      path: appPath,
+      message: "Prepare the app for publishing",
+      paths: [
+        "package.json",
+        "src/worker.generated.ts",
+        "src/manifest.ts",
+        "src/provision.ts",
+      ],
     });
   });
 
