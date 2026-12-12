@@ -75,6 +75,59 @@ export type ApproveSubstratDesignResult = z.infer<
   typeof ApproveSubstratDesignResultSchema
 >;
 
+export const SubstratWorkspaceSchema = z.object({
+  /** What `--tenant` takes, e.g. `t-5ra4yxscep`. */
+  id: z.string(),
+  name: z.string(),
+});
+export type SubstratWorkspace = z.infer<typeof SubstratWorkspaceSchema>;
+
+/**
+ * A version waiting for a person: promoting it changes the permission
+ * surface or the migrations, and Substrat wants that acknowledged.
+ */
+export const SubstratReviewSchema = z.object({
+  versionId: z.string(),
+  version: z.string(),
+  /** `substrat promote --review-only`'s human-readable diff. */
+  text: z.string(),
+  /** The `--ack-*` flags the promotion needs. */
+  needs: z.array(z.string()),
+  /** Binds the acknowledgement to exactly the diff in `text`. */
+  review: z.string(),
+});
+export type SubstratReview = z.infer<typeof SubstratReviewSchema>;
+
+/** What the Substrat card under Publish shows for one app. */
+export const SubstratPublishStateSchema = z.object({
+  signedIn: z.boolean(),
+  /** Who the CLI is signed in as. */
+  account: z.string().nullable(),
+  /** Why the state couldn't be read, e.g. an expired session. */
+  error: z.string().nullable(),
+  workspaces: z.array(SubstratWorkspaceSchema),
+  /** The workspace the app is pinned to (`substrat.tenant` in package.json). */
+  workspace: z.string().nullable(),
+  /** `substrat.slug` in package.json. */
+  slug: z.string().nullable(),
+  /** The version prod serves, once the app has been published. */
+  live: z.object({ versionId: z.string(), version: z.string() }).nullable(),
+  review: SubstratReviewSchema.nullable(),
+  /** Where the installed app answers, once it is installed. */
+  url: z.string().nullable(),
+  /** The Substrat dashboard, where an app is installed. */
+  dashboardUrl: z.string().nullable(),
+});
+export type SubstratPublishState = z.infer<typeof SubstratPublishStateSchema>;
+
+export const SubstratPublishResultSchema = z.object({
+  outcome: z.enum(["published", "waiting", "failed"]),
+  /** The CLI's output, for when it failed. */
+  output: z.string(),
+  state: SubstratPublishStateSchema,
+});
+export type SubstratPublishResult = z.infer<typeof SubstratPublishResultSchema>;
+
 export const substratContracts = {
   /**
    * Regenerate the app's artifacts and read what the Spec tab shows, the
@@ -93,6 +146,43 @@ export const substratContracts = {
     channel: "substrat:approve-design",
     input: ApproveSubstratDesignInputSchema,
     output: ApproveSubstratDesignResultSchema,
+  }),
+  /** Who the Substrat CLI is signed in as, and where the app stands. */
+  getPublishState: defineContract({
+    channel: "substrat:get-publish-state",
+    input: z.object({ appId: z.number() }),
+    output: SubstratPublishStateSchema,
+  }),
+  /** `substrat login`: the CLI opens the browser and waits for it. */
+  signIn: defineContract({
+    channel: "substrat:sign-in",
+    input: z.object({ appId: z.number() }),
+    output: SubstratPublishStateSchema,
+  }),
+  /**
+   * Pin the app to `workspace` on its first publish, then `substrat push
+   * --promote prod`. A promotion that needs a person stops as `waiting`.
+   */
+  publish: defineContract({
+    channel: "substrat:publish",
+    input: z.object({
+      appId: z.number(),
+      workspace: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+    }),
+    output: SubstratPublishResultSchema,
+  }),
+  /**
+   * The user's acknowledgement of the waiting version's diff, as they read
+   * it: refused when the waiting version or its diff changed since.
+   */
+  acknowledge: defineContract({
+    channel: "substrat:acknowledge",
+    input: z.object({
+      appId: z.number(),
+      versionId: z.string().min(1),
+      review: z.string().min(1),
+    }),
+    output: SubstratPublishResultSchema,
   }),
 } as const;
 

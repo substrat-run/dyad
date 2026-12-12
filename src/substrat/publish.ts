@@ -1,0 +1,437 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import log from "electron-log";
+import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
+import { execGit, gitCommit } from "@/ipc/utils/git_utils";
+import type {
+  SubstratPublishResult,
+  SubstratPublishState,
+  SubstratReview,
+  SubstratWorkspace,
+} from "@/ipc/types/substrat";
+import { runSubstratCli } from "./cli";
+
+const logger = log.scope("substrat_publish");
+
+/** A push builds on the platform, then follows the build until it is live. */
+const PUSH_TIMEOUT_MS = 15 * 60_000;
+/** `substrat login` waits five minutes for the browser's callback. */
+const LOGIN_TIMEOUT_MS = 6 * 60_000;
+/** The files `substrat entry` and the workspace pin change. */
+const PUBLISH_FILES = ["package.json", "src/worker.generated.ts"];
+/** The flags `substrat promote` takes to acknowledge a diff. */
+const ACK_FLAG = /^--ack-[a-z]+(?:-[a-z]+)*$/;
+
+function outputOf(result: { stdout: string; stderr: string }): string {
+  return [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
+}
+
+/** The control plane `substrat login --list` marks as the one in use. */
+export function parseLoginList(output: string): string | null {
+  for (const line of output.split("\n")) {
+    const match = /^\*\s+(https?:\/\/\S+)/.exec(line.trim());
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/** `substrat whoami`: who is signed in, and their workspaces. */
+export function parseWhoami(
+  output: string,
+): { account: string; workspaces: SubstratWorkspace[] } | null {
+  const account = /^signed in as (.+)$/m.exec(output)?.[1]?.trim();
+  if (!account) return null;
+  const workspaces: SubstratWorkspace[] = [];
+  for (const line of output.split("\n")) {
+    const match = /^\s+(.+?)\s+\[([^\]\s]+)\]\s*$/.exec(line);
+    if (match) workspaces.push({ name: match[1], id: match[2] });
+  }
+  return { account, workspaces };
+}
+
+/**
+ * The dashboard of a control plane: `console.substrat.net/api` is served
+ * at `app.substrat.net`, which is where an app is installed.
+ */
+export function dashboardUrlFor(controlPlane: string | null): string | null {
+  if (!controlPlane) return null;
+  try {
+    const url = new URL(controlPlane);
+    if (!url.hostname.startsWith("console.")) return null;
+    return `${url.protocol}//app.${url.hostname.slice("console.".length)}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The JSON object a `--json` command printed, ignoring any log lines. */
+export function parseJsonOutput(output: string): unknown {
+  const start = output.indexOf("{");
+  const end = output.lastIndexOf("}");
+  if (start < 0 || end < start) return null;
+  try {
+    return JSON.parse(output.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+interface StatusJson {
+  prod?: { versionId?: string; version?: string } | null;
+  waiting?: { versionId?: string; version?: string } | null;
+}
+
+interface ReviewJson {
+  incoming?: { versionId?: string; version?: string };
+  needs?: unknown;
+  review?: unknown;
+  text?: unknown;
+}
+
+/**
+ * The diff without its closing instruction to run `substrat promote … --ack-*`:
+ * in Dyad the person acknowledges with a button, never a command.
+ */
+export function withoutAckCommand(text: string): string {
+  return text.replace(/\n\s*a promote needs [\s\S]*$/, "").trimEnd();
+}
+
+/** `substrat promote --review-only --json`, as the card shows it. */
+export function parseReview(json: unknown): SubstratReview | null {
+  const review = json as ReviewJson | null;
+  if (
+    !review?.incoming?.versionId ||
+    typeof review.review !== "string" ||
+    typeof review.text !== "string" ||
+    !Array.isArray(review.needs)
+  ) {
+    return null;
+  }
+  const needs = review.needs.filter(
+    (flag): flag is string => typeof flag === "string" && ACK_FLAG.test(flag),
+  );
+  if (needs.length !== review.needs.length) return null;
+  return {
+    versionId: review.incoming.versionId,
+    version: review.incoming.version ?? "",
+    text: withoutAckCommand(review.text),
+    needs,
+    review: review.review,
+  };
+}
+
+/** The installed app's address, from `substrat dashboard apps`. */
+export function installedUrl(
+  json: unknown,
+  workspace: string,
+  slug: string,
+): string | null {
+  const entries = (json as { entries?: unknown } | null)?.entries;
+  if (!Array.isArray(entries)) return null;
+  const entry = entries.find(
+    (candidate) =>
+      (candidate as { vertical_slug?: unknown })?.vertical_slug ===
+      `${workspace}/${slug}`,
+  ) as { hostname?: unknown; status?: unknown } | undefined;
+  return typeof entry?.hostname === "string" && entry.hostname
+    ? `https://${entry.hostname}`
+    : null;
+}
+
+async function readPackageJson(
+  appPath: string,
+): Promise<Record<string, unknown>> {
+  const text = await fs.readFile(path.join(appPath, "package.json"), "utf8");
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+function substratField(pkg: Record<string, unknown>): Record<string, unknown> {
+  const field = pkg.substrat;
+  return field && typeof field === "object"
+    ? (field as Record<string, unknown>)
+    : {};
+}
+
+async function readPin(
+  appPath: string,
+): Promise<{ slug: string | null; workspace: string | null }> {
+  const substrat = substratField(await readPackageJson(appPath));
+  return {
+    slug: typeof substrat.slug === "string" ? substrat.slug : null,
+    workspace: typeof substrat.tenant === "string" ? substrat.tenant : null,
+  };
+}
+
+async function readReview({
+  appPath,
+  slug,
+  workspace,
+  signal,
+}: {
+  appPath: string;
+  slug: string;
+  workspace: string;
+  signal?: AbortSignal;
+}): Promise<SubstratReview | null> {
+  const result = await runSubstratCli({
+    appPath,
+    args: ["promote", slug, "--review-only", "--json", "--tenant", workspace],
+    signal,
+  });
+  return parseReview(parseJsonOutput(result.stdout));
+}
+
+/** Who the CLI is signed in as, and where the app stands on Substrat. */
+export async function readPublishState(
+  appPath: string,
+  signal?: AbortSignal,
+): Promise<SubstratPublishState> {
+  const { slug, workspace } = await readPin(appPath);
+  const signedOut: SubstratPublishState = {
+    signedIn: false,
+    account: null,
+    error: null,
+    workspaces: [],
+    workspace,
+    slug,
+    live: null,
+    review: null,
+    url: null,
+    dashboardUrl: null,
+  };
+
+  const list = await runSubstratCli({
+    appPath,
+    args: ["login", "--list"],
+    signal,
+  });
+  const controlPlane = parseLoginList(list.stdout);
+  if (!controlPlane) return signedOut;
+  const dashboardUrl = dashboardUrlFor(controlPlane);
+
+  const whoamiResult = await runSubstratCli({
+    appPath,
+    args: ["whoami"],
+    signal,
+  });
+  const whoami = parseWhoami(whoamiResult.stdout);
+  if (whoamiResult.code !== 0 || !whoami) {
+    return {
+      ...signedOut,
+      dashboardUrl,
+      error: outputOf(whoamiResult) || "The Substrat session has expired.",
+    };
+  }
+
+  const state: SubstratPublishState = {
+    ...signedOut,
+    signedIn: true,
+    account: whoami.account,
+    workspaces: whoami.workspaces,
+    dashboardUrl,
+  };
+  if (!slug || !workspace) return state;
+
+  const [status, apps] = await Promise.all([
+    runSubstratCli({
+      appPath,
+      args: ["status", slug, "--json", "--tenant", workspace],
+      signal,
+    }),
+    runSubstratCli({
+      appPath,
+      args: ["dashboard", "apps", "--tenant", workspace],
+      signal,
+    }),
+  ]);
+  // Before the first push the slug doesn't exist yet: no status at all.
+  const statusJson =
+    status.code === 0 ? (parseJsonOutput(status.stdout) as StatusJson) : null;
+  const prod = statusJson?.prod;
+  state.live =
+    prod?.versionId && prod.version
+      ? { versionId: prod.versionId, version: prod.version }
+      : null;
+  state.url =
+    apps.code === 0
+      ? installedUrl(parseJsonOutput(apps.stdout), workspace, slug)
+      : null;
+  if (statusJson?.waiting?.versionId) {
+    state.review = await readReview({ appPath, slug, workspace, signal });
+  }
+  return state;
+}
+
+/** `substrat login`: it opens the browser itself and waits for it. */
+export async function signInToSubstrat(
+  appPath: string,
+  signal?: AbortSignal,
+): Promise<SubstratPublishState> {
+  const result = await runSubstratCli({
+    appPath,
+    args: ["login"],
+    signal,
+    timeoutMs: LOGIN_TIMEOUT_MS,
+  });
+  if (result.code !== 0) {
+    throw new DyadError(
+      `Signing in to Substrat failed. ${outputOf(result)}`.trim(),
+      DyadErrorKind.External,
+    );
+  }
+  return readPublishState(appPath, signal);
+}
+
+/**
+ * Pin the app to `workspace` (only while it has none: the first push of a
+ * slug claims it for that workspace), bring the worker entry up to date and
+ * commit both, as `substrat push` builds what is committed.
+ */
+export async function preparePublish({
+  appPath,
+  workspace,
+  signal,
+}: {
+  appPath: string;
+  workspace: string;
+  signal?: AbortSignal;
+}): Promise<{ slug: string }> {
+  const pkg = await readPackageJson(appPath);
+  const substrat = substratField(pkg);
+  const slug = typeof substrat.slug === "string" ? substrat.slug : null;
+  if (!slug) {
+    throw new DyadError(
+      'package.json has no "substrat": { "slug" }, so Substrat doesn\'t know what to call the app.',
+      DyadErrorKind.Precondition,
+    );
+  }
+  const pinned = typeof substrat.tenant === "string" ? substrat.tenant : null;
+  if (pinned && pinned !== workspace) {
+    throw new DyadError(
+      `This app publishes to the workspace ${pinned}. It can't move to ${workspace} from Dyad.`,
+      DyadErrorKind.Precondition,
+    );
+  }
+  if (!pinned) {
+    pkg.substrat = { ...substrat, tenant: workspace };
+    await fs.writeFile(
+      path.join(appPath, "package.json"),
+      `${JSON.stringify(pkg, null, 2)}\n`,
+    );
+  }
+
+  const entry = await runSubstratCli({ appPath, args: ["entry"], signal });
+  if (entry.code !== 0) {
+    throw new DyadError(
+      `\`substrat entry\` failed, so the app can't be published.\n\n${outputOf(entry)}`,
+      DyadErrorKind.Precondition,
+    );
+  }
+  const changed = await execGit(
+    ["status", "--porcelain", "--", ...PUBLISH_FILES],
+    appPath,
+  );
+  if (changed.exitCode === 0 && changed.stdout.trim()) {
+    await gitCommit({
+      path: appPath,
+      message: pinned
+        ? "Update the worker entry for publishing"
+        : `Publish to the Substrat workspace ${workspace}`,
+      paths: PUBLISH_FILES,
+    });
+  }
+  return { slug };
+}
+
+/** Whether a failed push stopped at a promotion that needs a person. */
+export function waitsForAPerson(output: string): boolean {
+  return /waiting for a person|acknowledge it explicitly/.test(output);
+}
+
+/** `substrat push --promote prod`, after `preparePublish`. */
+export async function pushToSubstrat({
+  appPath,
+  workspace,
+  signal,
+}: {
+  appPath: string;
+  workspace: string;
+  signal?: AbortSignal;
+}): Promise<SubstratPublishResult> {
+  const push = await runSubstratCli({
+    appPath,
+    args: ["push", "--promote", "prod", "--tenant", workspace],
+    signal,
+    timeoutMs: PUSH_TIMEOUT_MS,
+  });
+  const output = outputOf(push);
+  logger.info(`substrat push exited ${push.code}`);
+  const state = await readPublishState(appPath, signal);
+  if (push.code === 0) {
+    return { outcome: "published", output, state };
+  }
+  return {
+    outcome: state.review && waitsForAPerson(output) ? "waiting" : "failed",
+    output,
+    state,
+  };
+}
+
+/**
+ * Promote the waiting version with the `--ack-*` flags it needs: the user
+ * read `review`'s diff and clicked to acknowledge it. Refused when the
+ * waiting version or its diff is no longer the one they read.
+ */
+export async function acknowledgeSubstratPromotion({
+  appPath,
+  versionId,
+  review,
+  signal,
+}: {
+  appPath: string;
+  versionId: string;
+  review: string;
+  signal?: AbortSignal;
+}): Promise<SubstratPublishResult> {
+  const { slug, workspace } = await readPin(appPath);
+  if (!slug || !workspace) {
+    throw new DyadError(
+      "This app hasn't been published yet.",
+      DyadErrorKind.Precondition,
+    );
+  }
+  const current = await readReview({ appPath, slug, workspace, signal });
+  if (
+    !current ||
+    current.versionId !== versionId ||
+    current.review !== review
+  ) {
+    throw new DyadError(
+      "What is waiting changed after you read it. Read the changes again.",
+      DyadErrorKind.Conflict,
+    );
+  }
+  const promote = await runSubstratCli({
+    appPath,
+    args: [
+      "promote",
+      slug,
+      "--version",
+      versionId,
+      ...current.needs,
+      "--review",
+      review,
+      "--tenant",
+      workspace,
+    ],
+    signal,
+  });
+  const output = outputOf(promote);
+  const state = await readPublishState(appPath, signal);
+  return {
+    outcome:
+      promote.code === 0 ? "published" : state.review ? "waiting" : "failed",
+    output,
+    state,
+  };
+}
