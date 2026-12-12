@@ -76,27 +76,34 @@ export function registerSubstratHandlers() {
           DyadErrorKind.Precondition,
         );
       }
-      const { commitHash } = await appOperationCoordinator.run(
-        {
-          appId,
-          operation: "substrat-approve-design",
-          resources: [readAppResource("app-path"), "repository"],
-          refuseWhenRecording: "approve the design",
-        },
-        () =>
-          approveSubstratDesign({
-            appPath: getDyadAppPath(app.path),
-            digest,
-            by,
-            why,
-          }),
-      );
+      const { commitHash, generated, problems } =
+        await appOperationCoordinator.run(
+          {
+            appId,
+            operation: "substrat-approve-design",
+            resources: [readAppResource("app-path"), "repository"],
+            refuseWhenRecording: "approve the design",
+          },
+          () =>
+            approveSubstratDesign({
+              appPath: getDyadAppPath(app.path),
+              digest,
+              by,
+              why,
+            }),
+        );
       await db
         .update(apps)
         .set({ substratPhase: "build" })
         .where(eq(apps.id, appId));
       logger.info(`Approved design ${digest} of app ${appId} (${commitHash})`);
-      return { digest, commitHash, phase: "build" as const };
+      return {
+        digest,
+        commitHash,
+        phase: "build" as const,
+        generated,
+        problems,
+      };
     } finally {
       releaseActorAdmission?.();
       releaseStreamAdmission();

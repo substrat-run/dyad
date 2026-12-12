@@ -11,6 +11,10 @@ import type {
   SubstratSpec,
 } from "@/ipc/types/substrat";
 import { runSubstratCli, runSubstratDesignCheck } from "./cli";
+import {
+  generateFromApprovedDesign,
+  type SubstratGenerateResult,
+} from "./generate";
 import { SUBSTRAT_APPROVED_REF } from "./refs";
 import { setSubstratApprovedRef } from "./scaffold";
 
@@ -158,7 +162,7 @@ export async function approveSubstratDesign({
   by: string;
   why: string;
   signal?: AbortSignal;
-}): Promise<{ commitHash: string }> {
+}): Promise<{ commitHash: string } & SubstratGenerateResult> {
   const check = await runSubstratDesignCheck({ appPath, signal });
   if (!check.ok) {
     throw new DyadError(
@@ -221,5 +225,22 @@ export async function approveSubstratDesign({
       DyadErrorKind.Conflict,
     );
   }
-  return { commitHash };
+
+  // The approval stands whatever happens here; what isn't generated, the
+  // agent is told to finish.
+  let generated: SubstratGenerateResult;
+  try {
+    generated = await generateFromApprovedDesign({ appPath, signal });
+  } catch (error) {
+    logger.warn(`Couldn't generate from the approved design: ${error}`);
+    generated = {
+      generated: [],
+      problems: [
+        `Dyad couldn't generate the migration, worker entry and API client: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ],
+    };
+  }
+  return { commitHash, ...generated };
 }

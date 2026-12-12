@@ -66,6 +66,10 @@ export const ApproveSubstratDesignResultSchema = z.object({
   digest: z.string(),
   commitHash: z.string(),
   phase: z.enum(SUBSTRAT_PHASES),
+  /** What Dyad generated from the approved design (migration, entry, client). */
+  generated: z.array(z.string()),
+  /** What it couldn't generate, for the agent to finish. */
+  problems: z.array(z.string()),
 });
 export type ApproveSubstratDesignResult = z.infer<
   typeof ApproveSubstratDesignResultSchema

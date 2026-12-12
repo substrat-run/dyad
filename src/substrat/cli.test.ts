@@ -202,6 +202,32 @@ describe("runSubstratDesignCheck", () => {
     });
   });
 
+  it("goes on past a model with no entities yet", async () => {
+    mocks.spawnStreaming
+      .mockResolvedValueOnce(
+        result(
+          2,
+          "",
+          "Error: src/model.ts exports 0 emitted models, expected exactly 1",
+        ),
+      )
+      .mockResolvedValueOnce(result(0))
+      .mockResolvedValueOnce(
+        result(0, JSON.stringify({ digest: "abc", entry: null })),
+      )
+      .mockResolvedValueOnce(result(0, "_Nothing to approve._"));
+    await expect(runSubstratDesignCheck({ appPath })).resolves.toMatchObject({
+      ok: true,
+      approvable: false,
+    });
+    expect(commands()).toEqual([
+      "surface",
+      "concept sync",
+      "plan --base refs/substrat/approved --json",
+      "plan --base refs/substrat/approved",
+    ]);
+  });
+
   it("stops at the first failing step and returns its output", async () => {
     mocks.spawnStreaming.mockResolvedValueOnce(
       result(1, "", "src/entities.ts(3,1): error TS1005"),

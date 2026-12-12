@@ -239,8 +239,33 @@ function Delta({ appId, spec }: { appId: number; spec: SubstratSpec }) {
 }
 
 /** What the chat is told once the user approves the design in the Spec tab. */
-export function substratApprovedPrompt(digest: string): string {
-  return `I approved the design in the Spec tab (digest ${digest}). Continue building it.`;
+export function substratApprovedPrompt({
+  digest,
+  generated,
+  problems,
+}: {
+  digest: string;
+  generated: string[];
+  problems: string[];
+}): string {
+  const parts = [
+    `I approved the design in the Spec tab (digest ${digest}). Continue building it.`,
+  ];
+  if (generated.length > 0) {
+    parts.push(
+      `Dyad generated, and committed, from the approved design:\n${generated
+        .map((line) => `- ${line}`)
+        .join("\n")}`,
+    );
+  }
+  if (problems.length > 0) {
+    parts.push(
+      `Dyad couldn't finish these; do them first:\n${problems
+        .map((line) => `- ${line}`)
+        .join("\n")}`,
+    );
+  }
+  return parts.join("\n\n");
 }
 
 function ApproveForm({
@@ -277,7 +302,7 @@ function ApproveForm({
               // the build up where it stopped instead of making the user ask.
               if (chatId) {
                 streamMessage({
-                  prompt: substratApprovedPrompt(result.digest),
+                  prompt: substratApprovedPrompt(result),
                   chatId,
                   appId,
                 });

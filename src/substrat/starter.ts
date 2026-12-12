@@ -88,6 +88,20 @@ personas built from it; \`app/\` holds its screens, which \`substrat serve\` ser
 
 `;
 
+/**
+ * Where `substrat client` writes the screens' typed API client from. Not in
+ * the starter's `package.json`: `substrat surface` emits the client too, and
+ * refuses a model with no HTTP operation, which every design starts as. Dyad
+ * adds it once a design is approved (see `generate.ts`).
+ */
+export const SUBSTRAT_STARTER_CLIENT_CONFIG = {
+  model: ["src/entities.ts", "src/operations.ts"],
+  entities: "appEntities",
+  operations: ["appOperations"],
+  out: "app/src/api.generated.ts",
+  name: "App",
+} as const;
+
 type Json = Record<string, unknown>;
 
 function asObject(value: unknown): Json {
@@ -97,8 +111,8 @@ function asObject(value: unknown): Json {
 }
 
 /**
- * The scaffold's `package.json`, pointed at the starter: the entry and client
- * name the starter's exports, `substrat serve` builds and serves `app/`, and
+ * The scaffold's `package.json`, pointed at the starter: the entry names the
+ * starter's exports, `substrat serve` builds and serves `app/`, and
  * `pnpm dev` re-emits the worker entry before it starts, so an entry left
  * stale by a model change can't stop the app from starting.
  */
@@ -130,13 +144,6 @@ export function withSubstratStarterPackageJson(pkg: Json): Json {
           notFoundHandling: "single-page-application",
           runWorkerFirst: ["/api/*", "/internal/*"],
         },
-      },
-      client: {
-        model: ["src/entities.ts", "src/operations.ts"],
-        entities: "appEntities",
-        operations: ["appOperations"],
-        out: "app/src/api.generated.ts",
-        name: "App",
       },
     },
     scripts: {
