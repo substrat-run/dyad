@@ -412,6 +412,20 @@ describe("withEntitlementKey", () => {
     );
   });
 
+  it("repairs a key list an edit put back to the starter's key", () => {
+    const files = {
+      manifest: starterManifest.replace("__ENTITLEMENT_KEY__", "substrat-todo"),
+      provision: starterProvision.replace("__ENTITLEMENT_KEY__", "app"),
+    };
+    expect(withEntitlementKey(files, "substrat-todo")).toEqual({
+      manifest: files.manifest,
+      provision: starterProvision.replace(
+        "__ENTITLEMENT_KEY__",
+        "substrat-todo",
+      ),
+    });
+  });
+
   it("leaves the files alone when the key already is the slug, or they're not the starter's", () => {
     const files = {
       manifest: starterManifest.replace("__ENTITLEMENT_KEY__", "todo"),
