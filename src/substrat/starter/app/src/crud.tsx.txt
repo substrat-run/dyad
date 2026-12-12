@@ -63,8 +63,15 @@ export function EntityScreens({ screens }: { screens: EntityScreenConfig[] }) {
   );
 }
 
+/** What went wrong, in words a person can act on. */
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const text = error instanceof Error ? error.message : String(error);
+  const status = (error as { status?: unknown } | null)?.status;
+  if (status === 403) {
+    return `You're signed in as someone whose role doesn't allow this (${text}). Sign out and sign in as a person whose role does.`;
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  return text;
 }
 
 export function EntityScreen({ config }: { config: EntityScreenConfig }) {
