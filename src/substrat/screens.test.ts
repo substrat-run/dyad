@@ -125,6 +125,77 @@ describe("screensOf", () => {
   });
 });
 
+describe("screensOf with a parent", () => {
+  const str = { type: "string" };
+  const LISTS: ModelDescription = {
+    entities: {
+      list: {
+        fields: {
+          type: "object",
+          properties: { id: str, name: str, created_at: str },
+          required: ["id", "name", "created_at"],
+        },
+        stamps: { created_at: "createdAt" },
+        parents: [],
+      },
+      task: {
+        fields: {
+          type: "object",
+          properties: { id: str, list_id: str, title: str },
+          required: ["id", "list_id", "title"],
+        },
+        stamps: {},
+        parents: ["list"],
+      },
+    },
+    operations: [
+      {
+        name: "app/list-lists",
+        method: "listLists",
+        derive: "list",
+        entity: "list",
+        input: null,
+      },
+      {
+        name: "app/list-tasks",
+        method: "listTasks",
+        derive: "list",
+        entity: "task",
+        input: null,
+      },
+      {
+        name: "app/create-task",
+        method: "createTask",
+        derive: "create",
+        entity: "task",
+        input: {
+          type: "object",
+          properties: { list_id: str, title: str },
+          required: ["list_id", "title"],
+        },
+      },
+    ],
+  };
+
+  it("picks the parent from its list instead of asking for an id", () => {
+    const task = screensOf(LISTS).find((s) => s.entity === "task")!;
+    expect(task.lookups).toEqual([
+      { entity: "list", list: "listLists", label: "name" },
+    ]);
+    const reference = {
+      name: "list_id",
+      label: "List",
+      kind: "select",
+      references: "list",
+    };
+    expect(task.columns[0]).toEqual({ ...reference, required: false });
+    expect(task.create?.fields[0]).toEqual({ ...reference, required: true });
+    expect(renderGeneratedScreens([task])).toContain(
+      '"list": async () => (await api.listLists()).entries.map((row) => ({ id: row.id, label: String(row.name ?? row.id) })),',
+    );
+  });
+});
+
 describe("fieldOf", () => {
   it("reads an integer limited to 0..1 as a yes/no sent as a number", () => {
     expect(

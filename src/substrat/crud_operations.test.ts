@@ -81,6 +81,14 @@ describe("renderCrudOperations", () => {
     expect(rendered.source).toContain("key: 'shop:sell', entity: 'line-item'");
   });
 
+  it("leaves out the delete of an entity other rows belong to", () => {
+    const rendered = renderCrudOperations({ ...note, deletable: false });
+    if ("problem" in rendered) throw new Error(rendered.problem);
+    expect(rendered.names).not.toContain("app/delete-note");
+    expect(rendered.source).not.toContain("derive: 'delete'");
+    expect(rendered.source.trimEnd().endsWith("},")).toBe(true);
+  });
+
   it("refuses an entity without an id", () => {
     expect(
       renderCrudOperations({

@@ -89,6 +89,11 @@ export const SUBSTRAT_STARTER_DESIGN_RULES = `# Designing this app's model
   (PATCH) takes, other than \`id\`, is optional; \`list\` declares \`paged\`.
   Give every operation the screens will call an \`http\` binding: the
   screens' typed API client is written from them.
+- A row that belongs to another entity's row (a task in a list) declares
+  \`parents: ['list']\` and a \`list_id: z.string()\` column; the screens
+  then pick the list by name. The parent gets no derived delete, because the
+  platform refuses one that would orphan its children; say so to the user
+  if they expect to delete it.
 - If an entity must not have all five (read-only, say), write its operations
   yourself before running \`substrat_plan\`; Dyad only adds them to an entity
   with none.

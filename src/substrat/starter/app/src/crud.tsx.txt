@@ -18,7 +18,16 @@ export interface FieldConfig {
   /** A yes/no stored as 0/1: the form sends 1 or 0, not true or false. */
   numeric?: boolean;
   options?: string[];
+  /** The id of a row of this entity, picked from `lookups[references]`. */
+  references?: string;
 }
+
+/** A row another field can point at, as a picker shows it. */
+export interface Choice {
+  id: string;
+  label: string;
+}
+type Choices = Record<string, Choice[]>;
 
 /** A row as the API returns it; only `id` is known to every entity. */
 type Row = { id: string };
@@ -33,6 +42,8 @@ export interface EntityScreenConfig {
   key: string;
   title: string;
   columns: FieldConfig[];
+  /** For each entity a field references, how to load the rows to pick from. */
+  lookups?: Record<string, () => Promise<Choice[]>>;
   createFields?: FieldConfig[];
   updateFields?: FieldConfig[];
   list: () => Promise<Page>;
@@ -83,6 +94,14 @@ export function EntityScreen({ config }: { config: EntityScreenConfig }) {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
+  const [choices, setChoices] = useState<Choices>({});
+
+  async function loadChoices() {
+    const entries = await Promise.all(
+      Object.entries(config.lookups ?? {}).map(async ([entity, load]) => [entity, await load()] as const),
+    );
+    setChoices(Object.fromEntries(entries));
+  }
 
   async function reload() {
     setLoading(true);
@@ -100,6 +119,7 @@ export function EntityScreen({ config }: { config: EntityScreenConfig }) {
 
   useEffect(() => {
     void reload();
+    loadChoices().catch((e) => setError(message(e)));
   }, [config.key]);
 
   async function more() {
@@ -138,6 +158,7 @@ export function EntityScreen({ config }: { config: EntityScreenConfig }) {
       {adding && config.create && config.createFields ? (
         <EntityForm
           fields={config.createFields}
+          choices={choices}
           submitLabel="Add"
           onCancel={() => setAdding(false)}
           onSubmit={(values) => run(() => config.create!(values))}
@@ -164,6 +185,7 @@ export function EntityScreen({ config }: { config: EntityScreenConfig }) {
                   <td colSpan={config.columns.length + 1}>
                     <EntityForm
                       fields={config.updateFields}
+                      choices={choices}
                       initial={row}
                       submitLabel="Save"
                       onCancel={() => setEditing(null)}
@@ -174,7 +196,7 @@ export function EntityScreen({ config }: { config: EntityScreenConfig }) {
               ) : (
                 <tr key={row.id}>
                   {config.columns.map((c) => (
-                    <td key={c.name}>{show((row as Values)[c.name], c)}</td>
+                    <td key={c.name}>{show((row as Values)[c.name], c, choices)}</td>
                   ))}
                   <td className="row-actions">
                     {config.update ? <button onClick={() => setEditing(row)}>Edit</button> : null}
@@ -203,8 +225,11 @@ export function EntityScreen({ config }: { config: EntityScreenConfig }) {
   );
 }
 
-function show(value: unknown, field: FieldConfig): string {
+function show(value: unknown, field: FieldConfig, choices: Choices): string {
   if (value === null || value === undefined || value === '') return '—';
+  if (field.references) {
+    return choices[field.references]?.find((c) => c.id === value)?.label ?? String(value);
+  }
   if (field.kind === 'boolean') return value ? 'Yes' : 'No';
   if (field.kind === 'datetime' && typeof value === 'string') {
     const date = new Date(value);
@@ -232,12 +257,14 @@ function fromInput(raw: string | boolean, field: FieldConfig): unknown {
 
 export function EntityForm({
   fields,
+  choices = {},
   initial,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
   fields: FieldConfig[];
+  choices?: Choices;
   initial?: Values;
   submitLabel: string;
   onSubmit: (values: Values) => Promise<void> | void;
@@ -271,7 +298,12 @@ export function EntityForm({
             {f.label}
             {f.required ? ' *' : ''}
           </span>
-          <FieldInput field={f} value={state[f.name]} onChange={(v) => setState((s) => ({ ...s, [f.name]: v }))} />
+          <FieldInput
+            field={f}
+            choices={f.references ? choices[f.references] : undefined}
+            value={state[f.name]}
+            onChange={(v) => setState((s) => ({ ...s, [f.name]: v }))}
+          />
         </label>
       ))}
       <div className="actions">
@@ -288,10 +320,12 @@ export function EntityForm({
 
 function FieldInput({
   field,
+  choices,
   value,
   onChange,
 }: {
   field: FieldConfig;
+  choices?: Choice[];
   value: string | boolean;
   onChange: (value: string | boolean) => void;
 }) {
@@ -299,12 +333,13 @@ function FieldInput({
     return <input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />;
   }
   if (field.kind === 'select') {
+    const options = choices ?? (field.options ?? []).map((o) => ({ id: o, label: o }));
     return (
       <select value={String(value)} required={field.required} onChange={(e) => onChange(e.target.value)}>
         <option value="">—</option>
-        {(field.options ?? []).map((o) => (
-          <option key={o} value={o}>
-            {o}
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
           </option>
         ))}
       </select>
