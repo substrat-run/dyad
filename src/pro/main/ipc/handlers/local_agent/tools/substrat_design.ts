@@ -22,6 +22,10 @@ import {
   normalizeSubstratDesignPath,
 } from "@/substrat/design";
 import { runSubstratDesignCheck } from "@/substrat/cli";
+import {
+  continueBuildingAfterTurn,
+  substratAutoApprovedPrompt,
+} from "@/substrat/continue_building";
 import { addMissingCrudOperations } from "@/substrat/crud_operations";
 import { planMigration } from "@/substrat/generate";
 import { isSubstratStarterProject } from "@/substrat/starter";
@@ -204,13 +208,7 @@ export function describeAutoApproval({
       : "Dyad restarted the app, so the preview shows the new screens.",
   );
   parts.push(
-    [
-      "Now tell the user, in a few sentences and in their language, what the app has: the things they can list, add, change and delete in the preview, and who may do what.",
-      problems.length > 0
-        ? "Say what Dyad couldn't finish, and that you will do it in your next reply."
-        : "Say that anything more they asked for comes next, and ask whether to build it.",
-      "Mention that the design was approved automatically and that they can turn that off in Settings. Then stop: this turn can't change the app any further.",
-    ].join(" "),
+    "As soon as this turn ends, Dyad starts a new turn that builds the rest of what the user asked for. Now tell the user, in one or two sentences and in their language, that the design was approved automatically (they can turn that off in Settings) and that you go on building it. Then stop: don't build anything in this turn.",
   );
   return parts.join("\n\n");
 }
@@ -262,6 +260,14 @@ async function autoApproveSubstratDesign(
     restartError = error instanceof Error ? error.message : String(error);
     logger.warn(`Restart after approving ${digest} failed: ${restartError}`);
   }
+  // This turn keeps its design tools, so it must not approve again; the
+  // build happens in the turn Dyad starts once this one ends.
+  ctx.substratPhase = "build";
+  void continueBuildingAfterTurn({
+    chatId: ctx.chatId,
+    appId: ctx.appId,
+    prompt: substratAutoApprovedPrompt({ digest, generated, problems }),
+  });
   const lines = [...generated, ...problems.map((p) => `Not done: ${p}`)];
   ctx.onXmlComplete(
     `<dyad-status title="${escapeXmlAttr(`Design ${digest} approved automatically`)}" state="${problems.length > 0 || restartError ? "error" : "finished"}">\n${escapeXmlContent(lines.join("\n"))}\n</dyad-status>`,

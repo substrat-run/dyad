@@ -231,6 +231,18 @@ export async function beginAppChatActorMutation(
   };
 }
 
+/** How the chat's latest turn ended, or null when it has none in memory. */
+export function getChatLastCompletionOutcome(
+  chatId: number,
+): "completed" | "cancelled" | "errored" | null {
+  const actor = remoteMachineHost.peek<
+    ChatStreamHostState,
+    ChatStreamWireEvent,
+    ChatStreamHostIgnoreReason
+  >(chatStreamDefinition.id, chatStreamKey(chatId));
+  return actor?.getSnapshot().lastCompletion?.outcome ?? null;
+}
+
 export async function dispatchChatIntentAndWait(
   intent: SerializableChatTurnIntent,
   signal?: AbortSignal,
