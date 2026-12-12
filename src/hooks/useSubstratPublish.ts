@@ -62,3 +62,22 @@ export function useSubstratAcknowledge(appId: number) {
     },
   });
 }
+
+export type SubstratDomainRequest =
+  | { kind: "add"; domain: string }
+  | { kind: "check"; hostname: string }
+  | { kind: "remove"; hostname: string };
+
+/** Add, re-check or remove one of the installed app's own domains. */
+export function useSubstratDomain(appId: number) {
+  const store = useStoreState(appId);
+  return useMutation({
+    mutationFn: (request: SubstratDomainRequest) =>
+      request.kind === "add"
+        ? ipc.substrat.addDomain({ appId, domain: request.domain })
+        : request.kind === "check"
+          ? ipc.substrat.checkDomain({ appId, hostname: request.hostname })
+          : ipc.substrat.removeDomain({ appId, hostname: request.hostname }),
+    onSuccess: (result) => store(result.state),
+  });
+}

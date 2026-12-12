@@ -4,11 +4,16 @@ import log from "electron-log";
 import { DyadError, DyadErrorKind } from "@/errors/dyad_error";
 import { execGit, gitCommit } from "@/ipc/utils/git_utils";
 import {
+  SUBSTRAT_DOMAIN,
   SUBSTRAT_SLUG,
   substratSlugFrom,
+  type SubstratDomainResult,
+  type SubstratHostname,
+  type SubstratInstall,
   type SubstratPublishResult,
   type SubstratPublishState,
   type SubstratReview,
+  type SubstratSetting,
   type SubstratWorkspace,
 } from "@/ipc/types/substrat";
 import { runSubstratCli } from "./cli";
@@ -130,22 +135,119 @@ export function parseReview(json: unknown): SubstratReview | null {
   };
 }
 
-/** The installed app's address, from `substrat dashboard apps`. */
-export function installedUrl(
-  json: unknown,
+/** A dashboard page of `workspace`, e.g. `/apps/new`. */
+export function dashboardPage(
+  dashboardUrl: string | null,
   workspace: string,
-  slug: string,
+  page: string,
 ): string | null {
+  return dashboardUrl
+    ? `${dashboardUrl}/${encodeURIComponent(workspace)}${page}`
+    : null;
+}
+
+/**
+ * The app's active install in `workspace`, from `substrat dashboard apps`:
+ * archived and removed installs don't count.
+ */
+export function parseInstall(
+  json: unknown,
+  { workspace, slug }: { workspace: string; slug: string },
+  dashboardUrl: string | null,
+): { install: SubstratInstall; url: string | null } | null {
   const entries = (json as { entries?: unknown } | null)?.entries;
   if (!Array.isArray(entries)) return null;
-  const entry = entries.find(
-    (candidate) =>
-      (candidate as { vertical_slug?: unknown })?.vertical_slug ===
-      `${workspace}/${slug}`,
-  ) as { hostname?: unknown; status?: unknown } | undefined;
-  return typeof entry?.hostname === "string" && entry.hostname
-    ? `https://${entry.hostname}`
-    : null;
+  const entry = entries.find((candidate) => {
+    const row = candidate as { vertical_slug?: unknown; status?: unknown };
+    return (
+      row?.vertical_slug === `${workspace}/${slug}` && row.status === "active"
+    );
+  }) as
+    | { app_scope_id?: unknown; name?: unknown; hostname?: unknown }
+    | undefined;
+  if (!entry || typeof entry.app_scope_id !== "string") return null;
+  const app = `/apps/${encodeURIComponent(entry.app_scope_id)}`;
+  return {
+    install: {
+      scopeId: entry.app_scope_id,
+      name: typeof entry.name === "string" ? entry.name : slug,
+      dashboardUrl: dashboardPage(dashboardUrl, workspace, `${app}/overview`),
+      settingsUrl: dashboardPage(dashboardUrl, workspace, `${app}/settings`),
+    },
+    url:
+      typeof entry.hostname === "string" && entry.hostname
+        ? `https://${entry.hostname}`
+        : null,
+  };
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+/**
+ * The settings an install declares and which have values, from `substrat
+ * dashboard apps/<scope>/env`. The platform never returns a secret's value;
+ * Dyad doesn't keep one even if it did.
+ */
+export function parseSettings(json: unknown): SubstratSetting[] {
+  const body = json as { spec?: unknown; values?: unknown } | null;
+  const spec = Array.isArray(body?.spec) ? body.spec : [];
+  const values = new Map<string, Record<string, unknown>>();
+  for (const row of Array.isArray(body?.values) ? body.values : []) {
+    const value = row as Record<string, unknown> | null;
+    if (typeof value?.key === "string") values.set(value.key, value);
+  }
+  const settings: SubstratSetting[] = [];
+  for (const row of spec) {
+    const field = row as Record<string, unknown> | null;
+    if (typeof field?.key !== "string") continue;
+    const stored = values.get(field.key);
+    const secret = field.secret === true || stored?.isSecret === true;
+    const set =
+      stored?.hasValue === true ||
+      (typeof stored?.value === "string" && stored.value !== "");
+    settings.push({
+      key: field.key,
+      label: stringOrNull(field.label),
+      description: stringOrNull(field.description),
+      group: stringOrNull(field.group),
+      required: field.required === true,
+      secret,
+      set,
+      value: secret || !set ? null : stringOrNull(stored?.value),
+    });
+  }
+  return settings;
+}
+
+/** A hostname Substrat minted, rather than the user's own domain. */
+function isPlatformHostname(hostname: string): boolean {
+  return /\.substrat\.(?:run|net)$/.test(hostname);
+}
+
+/** One row of `substrat hostnames <slug>`: host, surface, status [*], scope. */
+const HOSTNAME_ROW = /^(\S+\.\S+)\s+(\S+)\s+([a-z][a-z_-]*)( \*)?\s+(\S+)$/;
+
+/** The hostnames of `scopeId`, from `substrat hostnames <slug>`. */
+export function parseHostnames(
+  output: string,
+  scopeId: string,
+): SubstratHostname[] {
+  const hostnames: SubstratHostname[] = [];
+  for (const line of output.split("\n")) {
+    const match = HOSTNAME_ROW.exec(line.trim());
+    if (!match || match[5] !== scopeId) continue;
+    const hostname = match[1].toLowerCase();
+    hostnames.push({
+      hostname,
+      surface: match[2],
+      status: match[3],
+      canonical: Boolean(match[4]),
+      custom: !isPlatformHostname(hostname),
+    });
+  }
+  return hostnames;
 }
 
 async function readPackageJson(
@@ -223,6 +325,10 @@ export async function readPublishState(
     review: null,
     url: null,
     dashboardUrl: null,
+    installUrl: null,
+    install: null,
+    settings: [],
+    hostnames: [],
   };
 
   const list = await runSubstratCli({
@@ -256,6 +362,7 @@ export async function readPublishState(
     dashboardUrl,
   };
   if (!slug || !workspace) return state;
+  state.installUrl = dashboardPage(dashboardUrl, workspace, "/apps/new");
 
   const [status, apps] = await Promise.all([
     runSubstratCli({
@@ -277,14 +384,89 @@ export async function readPublishState(
     prod?.versionId && prod.version
       ? { versionId: prod.versionId, version: prod.version }
       : null;
-  state.url =
+  const installed =
     apps.code === 0
-      ? installedUrl(parseJsonOutput(apps.stdout), workspace, slug)
+      ? parseInstall(
+          parseJsonOutput(apps.stdout),
+          { workspace, slug },
+          dashboardUrl,
+        )
       : null;
-  if (statusJson?.waiting?.versionId) {
-    state.review = await readReview({ appPath, slug, workspace, signal });
-  }
+  state.install = installed?.install ?? null;
+  state.url = installed?.url ?? null;
+  const [review, settings, hostnames] = await Promise.all([
+    statusJson?.waiting?.versionId
+      ? readReview({ appPath, slug, workspace, signal })
+      : null,
+    installed
+      ? readSettings({
+          appPath,
+          workspace,
+          scopeId: installed.install.scopeId,
+          signal,
+        })
+      : [],
+    installed
+      ? readHostnames({
+          appPath,
+          workspace,
+          slug,
+          scopeId: installed.install.scopeId,
+          signal,
+        })
+      : [],
+  ]);
+  state.review = review;
+  state.settings = settings;
+  state.hostnames = hostnames;
   return state;
+}
+
+/** The install's settings; none when they can't be read. */
+async function readSettings({
+  appPath,
+  workspace,
+  scopeId,
+  signal,
+}: {
+  appPath: string;
+  workspace: string;
+  scopeId: string;
+  signal?: AbortSignal;
+}): Promise<SubstratSetting[]> {
+  const result = await runSubstratCli({
+    appPath,
+    args: [
+      "dashboard",
+      `apps/${encodeURIComponent(scopeId)}/env`,
+      "--tenant",
+      workspace,
+    ],
+    signal,
+  });
+  return result.code === 0 ? parseSettings(parseJsonOutput(result.stdout)) : [];
+}
+
+/** The install's hostnames; none when they can't be read. */
+async function readHostnames({
+  appPath,
+  workspace,
+  slug,
+  scopeId,
+  signal,
+}: {
+  appPath: string;
+  workspace: string;
+  slug: string;
+  scopeId: string;
+  signal?: AbortSignal;
+}): Promise<SubstratHostname[]> {
+  const result = await runSubstratCli({
+    appPath,
+    args: ["hostnames", slug, "--tenant", workspace],
+    signal,
+  });
+  return result.code === 0 ? parseHostnames(result.stdout, scopeId) : [];
 }
 
 /** `substrat login`: it opens the browser itself and waits for it. */
@@ -514,4 +696,93 @@ export async function acknowledgeSubstratPromotion({
     output,
     state,
   };
+}
+
+export type SubstratDomainAction =
+  | { kind: "add"; domain: string }
+  | { kind: "check"; hostname: string }
+  | { kind: "remove"; hostname: string };
+
+/**
+ * Add, check or remove one of the user's own domains on the installed app,
+ * on their click. A domain Substrat minted is never removed from here.
+ */
+export async function changeSubstratDomain({
+  appPath,
+  action,
+  signal,
+}: {
+  appPath: string;
+  action: SubstratDomainAction;
+  signal?: AbortSignal;
+}): Promise<SubstratDomainResult> {
+  const before = await readPublishState(appPath, signal);
+  const { slug, workspace, install } = before;
+  if (!before.signedIn || !slug || !workspace || !install) {
+    throw new DyadError(
+      "Install the app in its workspace before adding a domain.",
+      DyadErrorKind.Precondition,
+    );
+  }
+  let args: string[];
+  if (action.kind === "add") {
+    const domain = action.domain.toLowerCase();
+    if (!SUBSTRAT_DOMAIN.test(domain) || isPlatformHostname(domain)) {
+      throw new DyadError(
+        "Enter a domain you own, like todo.example.com.",
+        DyadErrorKind.Validation,
+      );
+    }
+    if (before.hostnames.some((h) => h.hostname === domain)) {
+      throw new DyadError(
+        `${domain} already points at this app.`,
+        DyadErrorKind.Conflict,
+      );
+    }
+    args = [
+      "hostnames",
+      "bind",
+      slug,
+      "--surface",
+      "app",
+      "--domain",
+      domain,
+      "--scope",
+      install.scopeId,
+    ];
+  } else {
+    const hostname = action.hostname.toLowerCase();
+    const known = before.hostnames.find((h) => h.hostname === hostname);
+    if (!known?.custom) {
+      throw new DyadError(
+        `${hostname} isn't one of this app's own domains.`,
+        DyadErrorKind.Validation,
+      );
+    }
+    args = [
+      "hostnames",
+      action.kind === "check" ? "verify" : "unbind",
+      hostname,
+    ];
+  }
+  const result = await runSubstratCli({
+    appPath,
+    args: [...args, "--tenant", workspace],
+    signal,
+  });
+  logger.info(`substrat ${args.slice(0, 2).join(" ")} exited ${result.code}`);
+  return {
+    ok: result.code === 0,
+    output: withoutAuthLine(outputOf(result)),
+    state: await readPublishState(appPath, signal),
+  };
+}
+
+/** The CLI's "authenticating with …" preamble says nothing to the user. */
+export function withoutAuthLine(output: string): string {
+  return output
+    .split("\n")
+    .filter((line) => !line.startsWith("authenticating with "))
+    .join("\n")
+    .trim();
 }

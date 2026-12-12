@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -9,8 +9,9 @@ import {
   useSubstratPublishState,
   useSubstratSignIn,
 } from "@/hooks/useSubstratPublish";
-import { ipc, type SubstratPublishResult } from "@/ipc/types";
+import { type SubstratPublishResult } from "@/ipc/types";
 import { SUBSTRAT_SLUG } from "@/ipc/types/substrat";
+import { SubstratInstallSection } from "./SubstratInstallSection";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -36,8 +37,6 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
   const slug = pinned ? data?.slug : (slugInput ?? data?.slug ?? "");
   const slugValid = Boolean(slug && SUBSTRAT_SLUG.test(slug));
   const mutationError = publish.error ?? acknowledge.error ?? signIn.error;
-
-  const open = (url: string) => void ipc.system.openExternalUrl(url);
 
   let body: React.ReactNode;
   if (state.isLoading) {
@@ -154,34 +153,7 @@ export function SubstratPublishCard({ appId }: { appId: number }) {
               />
               {t("substratPublish.live", { version: data.live.version })}
             </p>
-            {data.url ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => open(data.url!)}
-              >
-                <ExternalLink className="size-4" aria-hidden="true" />
-                {t("substratPublish.openApp")}
-              </Button>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-muted-foreground">
-                  {t("substratPublish.notInstalled")}
-                </p>
-                {data.dashboardUrl && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => open(data.dashboardUrl!)}
-                  >
-                    <ExternalLink className="size-4" aria-hidden="true" />
-                    {t("substratPublish.openDashboard")}
-                  </Button>
-                )}
-              </div>
-            )}
+            <SubstratInstallSection appId={appId} state={data} />
           </div>
         ) : (
           data.workspace && (
